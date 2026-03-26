@@ -136,9 +136,10 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
-    schoolInfo: { school: string, dept: string, teacher: string, year: string },
+    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string },
     referenceText?: string,
-    teachingMethodsPrompt?: string
+    teachingMethodsPrompt?: string,
+    competenciesPrompt?: string
   ): Promise<string> {
     return this.callWithFallback(async (model) => {
       const prompt = `Viết giáo án GDTC chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.
@@ -150,6 +151,8 @@ Cấu trúc phân tích từ giáo án mẫu:
 ${structure}
 
 Thông tin bổ sung:
+- Cấp học: ${schoolInfo.level || '[Cấp học]'}
+- Lớp: ${schoolInfo.classLevel || '[Lớp]'}
 - Trường: ${schoolInfo.school || '[Tên trường]'}
 - Tổ bộ môn: ${schoolInfo.dept || '[Tổ bộ môn]'}
 - Giáo viên: ${schoolInfo.teacher || '[Tên GV]'}
@@ -157,6 +160,8 @@ Thông tin bổ sung:
 - Ngày dạy: ${lesson.ngay_day || '[Ngày dạy]'}
 - Tuần: ${lesson.tuan || '[Tuần]'}
 ${lesson.ghi_chu ? `\n⚠️ CHỦ ĐỀ BẮT BUỘC: ${lesson.ghi_chu}\nGiáo án PHẢI thuộc chủ đề này. Mọi hoạt động, bài tập, nội dung đều phải xoay quanh chủ đề trên.` : ''}
+
+⚠️ NỘI DUNG PHẢI PHÙ HỢP CẤP HỌC ${schoolInfo.level || ''} VÀ ĐỐI TƯỢNG ${schoolInfo.classLevel || ''}. Độ khó bài tập, ngôn ngữ, thời lượng phải tương xứng lứa tuổi học sinh.
 
 YÊU CẦU BẮT BUỘC:
 - Mỗi hoạt động A/B/C/D có đủ 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện
@@ -168,6 +173,7 @@ YÊU CẦU BẮT BUỘC:
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
 ${teachingMethodsPrompt || ''}
+${competenciesPrompt || ''}
 
 ${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
 

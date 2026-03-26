@@ -9,6 +9,8 @@ export interface LessonInfo {
 export interface AppConfig {
   apiKey: string;
   model: string;
+  schoolLevel: string;
+  classLevel: string;
   schoolName: string;
   departmentName: string;
   teacherName: string;

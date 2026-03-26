@@ -17,7 +17,8 @@ import {
   Github,
   ListChecks,
   SquareCheck,
-  Square
+  Square,
+  BookOpen
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'sonner';
@@ -37,12 +38,15 @@ import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types'
 import { DEFAULT_MODEL, APP_NAME } from './utils/constants';
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt } from './data/teachingMethodsDB';
+import { buildCompetenciesPrompt } from './data/competenciesDB';
 
 export default function App() {
   // State
   const [config, setConfig] = useState<AppConfig>({
     apiKey: localStorage.getItem('gemini_api_key') || '',
     model: localStorage.getItem('gemini_model') || DEFAULT_MODEL,
+    schoolLevel: localStorage.getItem('school_level') || '',
+    classLevel: localStorage.getItem('class_level') || '',
     schoolName: localStorage.getItem('school_name') || '',
     departmentName: localStorage.getItem('department_name') || '',
     teacherName: localStorage.getItem('teacher_name') || '',
@@ -72,12 +76,27 @@ export default function App() {
   const [showLessonSelector, setShowLessonSelector] = useState(false);
 
   // Teaching methods selection state
-  const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
-  const [selectedTechniqueIds, setSelectedTechniqueIds] = useState<string[]>([]);
-  const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
+  const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('selected_methods') || '[]'); } catch { return []; }
+  });
+  const [selectedTechniqueIds, setSelectedTechniqueIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('selected_techniques') || '[]'); } catch { return []; }
+  });
+  const [selectedActivities, setSelectedActivities] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('selected_activities') || '[]'); } catch { return []; }
+  });
 
-  // Manual lesson input state
-  const [manualEntries, setManualEntries] = useState<ManualLessonEntry[]>([]);
+  // Manual lesson input state (persisted)
+  const [manualEntries, setManualEntries] = useState<ManualLessonEntry[]>(() => {
+    try { return JSON.parse(localStorage.getItem('manual_entries') || '[]'); } catch { return []; }
+  });
+
+  // School level → class mapping
+  const CLASS_OPTIONS: Record<string, string[]> = {
+    'Tiểu học': ['Lớp 1', 'Lớp 2', 'Lớp 3', 'Lớp 4', 'Lớp 5'],
+    'THCS': ['Lớp 6', 'Lớp 7', 'Lớp 8', 'Lớp 9'],
+    'THPT': ['Lớp 10', 'Lớp 11', 'Lớp 12'],
+  };
 
   // Effects
   useEffect(() => {
@@ -93,10 +112,41 @@ export default function App() {
     setConfig(updated);
     if (newConfig.apiKey !== undefined) localStorage.setItem('gemini_api_key', newConfig.apiKey);
     if (newConfig.model !== undefined) localStorage.setItem('gemini_model', newConfig.model);
+    if (newConfig.schoolLevel !== undefined) localStorage.setItem('school_level', newConfig.schoolLevel);
+    if (newConfig.classLevel !== undefined) localStorage.setItem('class_level', newConfig.classLevel);
     if (newConfig.schoolName !== undefined) localStorage.setItem('school_name', newConfig.schoolName);
     if (newConfig.departmentName !== undefined) localStorage.setItem('department_name', newConfig.departmentName);
     if (newConfig.teacherName !== undefined) localStorage.setItem('teacher_name', newConfig.teacherName);
     if (newConfig.schoolYear !== undefined) localStorage.setItem('school_year', newConfig.schoolYear);
+    // Auto-clear classLevel if schoolLevel changes and class is not in new level
+    if (newConfig.schoolLevel !== undefined && newConfig.schoolLevel !== config.schoolLevel) {
+      const validClasses = CLASS_OPTIONS[newConfig.schoolLevel] || [];
+      if (!validClasses.includes(updated.classLevel)) {
+        updated.classLevel = validClasses[0] || '';
+        localStorage.setItem('class_level', updated.classLevel);
+        setConfig(updated);
+      }
+    }
+  };
+
+  // Persist manual entries
+  const handleManualEntriesChange = (entries: ManualLessonEntry[]) => {
+    setManualEntries(entries);
+    localStorage.setItem('manual_entries', JSON.stringify(entries));
+  };
+
+  // Persist teaching methods selections
+  const handleMethodsChange = (ids: string[]) => {
+    setSelectedMethodIds(ids);
+    localStorage.setItem('selected_methods', JSON.stringify(ids));
+  };
+  const handleTechniquesChange = (ids: string[]) => {
+    setSelectedTechniqueIds(ids);
+    localStorage.setItem('selected_techniques', JSON.stringify(ids));
+  };
+  const handleActivitiesChange = (ids: string[]) => {
+    setSelectedActivities(ids);
+    localStorage.setItem('selected_activities', JSON.stringify(ids));
   };
 
   const updateStep = (id: string, status: GenerationStep['status'], error?: string) => {
@@ -111,6 +161,10 @@ export default function App() {
     const hasManualEntries = manualEntries.some(e => e.tiet.trim());
     if (!sampleFile) {
       toast.error("Vui lòng tải lên giáo án mẫu!");
+      return;
+    }
+    if (!config.schoolLevel || !config.classLevel) {
+      toast.error("Vui lòng chọn cấp học và lớp!");
       return;
     }
     if (!scheduleFile && !hasManualEntries) {
@@ -223,10 +277,13 @@ export default function App() {
               school: config.schoolName,
               dept: config.departmentName,
               teacher: config.teacherName,
-              year: config.schoolYear
+              year: config.schoolYear,
+              level: config.schoolLevel,
+              classLevel: config.classLevel
             },
             refText,
-            buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities)
+            buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
+            buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText)
           );
 
           setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, content, status: 'completed' } : l));
@@ -284,10 +341,13 @@ export default function App() {
           school: config.schoolName, 
           dept: config.departmentName, 
           teacher: config.teacherName, 
-          year: config.schoolYear 
+          year: config.schoolYear,
+          level: config.schoolLevel,
+          classLevel: config.classLevel
         },
         refText,
-        buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities)
+        buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
+        buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText)
       );
       
       setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, content, status: 'completed' } : l));
@@ -376,10 +436,9 @@ export default function App() {
                 />
                 <FileUploader 
                   label="Kế hoạch dạy (.docx)"
-                  description="Chứa danh sách tiết và nội dung"
+                  description="Đối chiếu tiết học, nội dung (tùy chọn nếu đã khai báo thủ công)"
                   file={scheduleFile}
                   onFileSelect={setScheduleFile}
-                  required
                 />
               </div>
               <FileUploader 
@@ -390,16 +449,49 @@ export default function App() {
               />
             </div>
 
-            {/* Step 2: Config */}
+            {/* Step 2: Config + Khai báo bài học */}
             <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
               <div className="flex items-center gap-3 mb-2">
                 <div className="w-8 h-8 bg-pink-100 dark:bg-pink-900/30 rounded-lg flex items-center justify-center text-pink-600">
                   <Settings className="w-5 h-5" />
                 </div>
-                <h3 className="text-xl font-bold">2. Thông tin & Model</h3>
+                <h3 className="text-xl font-bold">2. Thông tin & Khai báo bài học</h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Cấp học <span className="text-red-500">*</span></label>
+                  <select 
+                    value={config.schoolLevel}
+                    onChange={(e) => saveConfig({ schoolLevel: e.target.value })}
+                    className={cn(
+                      "w-full px-4 py-2.5 rounded-xl border bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500",
+                      config.schoolLevel ? "border-gray-200 dark:border-gray-800" : "border-red-300 dark:border-red-700"
+                    )}
+                  >
+                    <option value="">-- Chọn cấp học --</option>
+                    <option value="Tiểu học">Tiểu học</option>
+                    <option value="THCS">THCS</option>
+                    <option value="THPT">THPT</option>
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Lớp <span className="text-red-500">*</span></label>
+                  <select 
+                    value={config.classLevel}
+                    onChange={(e) => saveConfig({ classLevel: e.target.value })}
+                    disabled={!config.schoolLevel}
+                    className={cn(
+                      "w-full px-4 py-2.5 rounded-xl border bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-50",
+                      config.classLevel ? "border-gray-200 dark:border-gray-800" : "border-red-300 dark:border-red-700"
+                    )}
+                  >
+                    <option value="">-- Chọn lớp --</option>
+                    {(CLASS_OPTIONS[config.schoolLevel] || []).map(cls => (
+                      <option key={cls} value={cls}>{cls}</option>
+                    ))}
+                  </select>
+                </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-500">Tên trường</label>
                   <input 
@@ -450,20 +542,29 @@ export default function App() {
                 />
               </div>
 
-              {/* Teaching Methods Selector */}
+              {/* Manual Lesson Input — ngay trong mục thông tin */}
+              <ManualLessonInput
+                entries={manualEntries}
+                onChange={handleManualEntriesChange}
+              />
+            </div>
+
+            {/* Step 3: Phương pháp & Kĩ thuật dạy học */}
+            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 bg-violet-100 dark:bg-violet-900/30 rounded-lg flex items-center justify-center text-violet-600">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl font-bold">3. Phương pháp & Kĩ thuật dạy học</h3>
+              </div>
+
               <TeachingMethodSelector
                 selectedMethodIds={selectedMethodIds}
                 selectedTechniqueIds={selectedTechniqueIds}
                 selectedActivities={selectedActivities}
-                onMethodsChange={setSelectedMethodIds}
-                onTechniquesChange={setSelectedTechniqueIds}
-                onActivitiesChange={setSelectedActivities}
-              />
-
-              {/* Manual Lesson Input */}
-              <ManualLessonInput
-                entries={manualEntries}
-                onChange={setManualEntries}
+                onMethodsChange={handleMethodsChange}
+                onTechniquesChange={handleTechniquesChange}
+                onActivitiesChange={handleActivitiesChange}
               />
             </div>
           </div>
@@ -515,7 +616,7 @@ export default function App() {
 
               <button 
                 onClick={startGeneration}
-                disabled={isGenerating || !sampleFile || (!scheduleFile && !manualEntries.some(e => e.tiet.trim()))}
+                disabled={isGenerating || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.tiet.trim()))}
                 className="w-full mt-8 py-4 rounded-2xl bg-teal-600 text-white font-bold shadow-xl shadow-teal-600/30 hover:bg-teal-700 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"
               >
                 {isGenerating ? (
