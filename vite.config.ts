@@ -24,13 +24,7 @@ export default defineConfig(({mode}) => {
       exclude: ['pdfjs-dist'],
     },
     build: {
-      rollupOptions: {
-        output: {
-          manualChunks: {
-            'pdf-worker': ['pdfjs-dist'],
-          },
-        },
-      },
+      target: 'es2020',
     },
   };
 });
