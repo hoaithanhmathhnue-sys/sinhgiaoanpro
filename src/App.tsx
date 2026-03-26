@@ -1,0 +1,638 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useCallback } from 'react';
+import { 
+  Settings, 
+  Moon, 
+  Sun, 
+  FileText, 
+  Sparkles, 
+  Download, 
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Github,
+  ListChecks,
+  SquareCheck,
+  Square
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Toaster, toast } from 'sonner';
+
+import { ApiKeyModal } from './components/ApiKeyModal';
+import { ModelSelector } from './components/ModelSelector';
+import { FileUploader } from './components/FileUploader';
+import { LessonItem } from './components/LessonItem';
+import { TeachingMethodSelector } from './components/TeachingMethodSelector';
+
+import { GeminiService } from './services/geminiService';
+import { parseDocx } from './services/docxParser';
+import { downloadAllAsZip } from './services/zipService';
+
+import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
+import { DEFAULT_MODEL, APP_NAME } from './utils/constants';
+import { cn } from './lib/utils';
+import { buildTeachingMethodsPrompt } from './data/teachingMethodsDB';
+
+export default function App() {
+  // State
+  const [config, setConfig] = useState<AppConfig>({
+    apiKey: localStorage.getItem('gemini_api_key') || '',
+    model: localStorage.getItem('gemini_model') || DEFAULT_MODEL,
+    schoolName: localStorage.getItem('school_name') || '',
+    departmentName: localStorage.getItem('department_name') || '',
+    teacherName: localStorage.getItem('teacher_name') || '',
+    schoolYear: localStorage.getItem('school_year') || '2025-2026'
+  });
+
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isApiModalOpen, setIsApiModalOpen] = useState(!config.apiKey);
+  
+  const [sampleFile, setSampleFile] = useState<File | null>(null);
+  const [scheduleFile, setScheduleFile] = useState<File | null>(null);
+  const [refFile, setRefFile] = useState<File | null>(null);
+
+  const [steps, setSteps] = useState<GenerationStep[]>([
+    { id: 'analyze-sample', label: 'Phân tích cấu trúc mẫu', status: 'idle' },
+    { id: 'extract-schedule', label: 'Trích xuất kế hoạch dạy', status: 'idle' },
+    { id: 'generate-content', label: 'Sinh nội dung giáo án', status: 'idle' }
+  ]);
+
+  const [lessons, setLessons] = useState<GeneratedLesson[]>([]);
+  const [sampleStructure, setSampleStructure] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  // Lesson selection state
+  const [extractedLessons, setExtractedLessons] = useState<LessonInfo[]>([]);
+  const [selectedLessonIndices, setSelectedLessonIndices] = useState<Set<number>>(new Set());
+  const [showLessonSelector, setShowLessonSelector] = useState(false);
+
+  // Teaching methods selection state
+  const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
+  const [selectedTechniqueIds, setSelectedTechniqueIds] = useState<string[]>([]);
+  const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
+
+  // Effects
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDarkMode]);
+
+  const saveConfig = (newConfig: Partial<AppConfig>) => {
+    const updated = { ...config, ...newConfig };
+    setConfig(updated);
+    if (newConfig.apiKey !== undefined) localStorage.setItem('gemini_api_key', newConfig.apiKey);
+    if (newConfig.model !== undefined) localStorage.setItem('gemini_model', newConfig.model);
+    if (newConfig.schoolName !== undefined) localStorage.setItem('school_name', newConfig.schoolName);
+    if (newConfig.departmentName !== undefined) localStorage.setItem('department_name', newConfig.departmentName);
+    if (newConfig.teacherName !== undefined) localStorage.setItem('teacher_name', newConfig.teacherName);
+    if (newConfig.schoolYear !== undefined) localStorage.setItem('school_year', newConfig.schoolYear);
+  };
+
+  const updateStep = (id: string, status: GenerationStep['status'], error?: string) => {
+    setSteps(prev => prev.map(s => s.id === id ? { ...s, status, error } : s));
+  };
+
+  const startGeneration = async () => {
+    if (!config.apiKey) {
+      setIsApiModalOpen(true);
+      return;
+    }
+    if (!sampleFile || !scheduleFile) {
+      toast.error("Vui lòng tải lên giáo án mẫu và kế hoạch dạy!");
+      return;
+    }
+
+    setIsGenerating(true);
+    setLessons([]);
+    const gemini = new GeminiService(config.apiKey, config.model);
+
+    try {
+      // Step 1: Analyze Sample
+      updateStep('analyze-sample', 'processing');
+      const sampleText = await parseDocx(sampleFile);
+      const structure = await gemini.analyzeSample(sampleText);
+      setSampleStructure(structure);
+      updateStep('analyze-sample', 'completed');
+
+      // Step 2: Extract Schedule
+      updateStep('extract-schedule', 'processing');
+      const scheduleText = await parseDocx(scheduleFile);
+      const schedule = await gemini.extractSchedule(scheduleText);
+      
+      if (schedule.length === 0) {
+        throw new Error("Không tìm thấy danh sách tiết dạy trong file kế hoạch.");
+      }
+
+      // Store extracted lessons and show selector
+      setExtractedLessons(schedule);
+      setSelectedLessonIndices(new Set(schedule.map((_, i) => i))); // Select all by default
+      setShowLessonSelector(true);
+      updateStep('extract-schedule', 'completed');
+
+      toast.success(`Đã tìm thấy ${schedule.length} tiết dạy. Vui lòng chọn tiết cần tạo giáo án rồi bấm "Sinh giáo án".`);
+    } catch (err: any) {
+      console.error(err);
+      toast.error(err.message || "Đã có lỗi xảy ra trong quá trình xử lý.");
+      // Find current processing step and mark as error
+      setSteps(prev => prev.map(s => s.status === 'processing' ? { ...s, status: 'error', error: err.message } : s));
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const generateSelectedLessons = async () => {
+    if (!config.apiKey) {
+      setIsApiModalOpen(true);
+      return;
+    }
+    if (selectedLessonIndices.size === 0) {
+      toast.error("Vui lòng chọn ít nhất 1 tiết dạy!");
+      return;
+    }
+
+    setIsGenerating(true);
+    const gemini = new GeminiService(config.apiKey, config.model);
+
+    // Build initial lessons from selected
+    const selectedInfos = extractedLessons.filter((_, i) => selectedLessonIndices.has(i));
+    const initialLessons: GeneratedLesson[] = selectedInfos.map(info => ({
+      info,
+      content: '',
+      status: 'idle'
+    }));
+    setLessons(initialLessons);
+    setShowLessonSelector(false);
+
+    try {
+      updateStep('generate-content', 'processing');
+
+      let refText = "";
+      if (refFile) {
+        refText = await parseDocx(refFile);
+      }
+
+      for (let i = 0; i < initialLessons.length; i++) {
+        setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, status: 'generating' } : l));
+
+        try {
+          const content = await gemini.generateLesson(
+            initialLessons[i].info,
+            sampleStructure,
+            {
+              school: config.schoolName,
+              dept: config.departmentName,
+              teacher: config.teacherName,
+              year: config.schoolYear
+            },
+            refText,
+            buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities)
+          );
+
+          setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, content, status: 'completed' } : l));
+        } catch (err) {
+          setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, status: 'error' } : l));
+          toast.error(`Lỗi khi soạn tiết ${initialLessons[i].info.tiet}`);
+        }
+      }
+
+      updateStep('generate-content', 'completed');
+      toast.success("Đã hoàn thành soạn thảo toàn bộ giáo án!");
+    } catch (err: any) {
+      console.error(err);
+      toast.error(err.message || "Đã có lỗi xảy ra.");
+      setSteps(prev => prev.map(s => s.status === 'processing' ? { ...s, status: 'error', error: err.message } : s));
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const toggleLessonSelection = (index: number) => {
+    setSelectedLessonIndices(prev => {
+      const next = new Set(prev);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  };
+
+  const toggleAllLessons = () => {
+    if (selectedLessonIndices.size === extractedLessons.length) {
+      setSelectedLessonIndices(new Set());
+    } else {
+      setSelectedLessonIndices(new Set(extractedLessons.map((_, i) => i)));
+    }
+  };
+
+  const regenerateLesson = async (index: number) => {
+    const gemini = new GeminiService(config.apiKey, config.model);
+    const lesson = lessons[index];
+    
+    setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, status: 'generating' } : l));
+    
+    try {
+      let refText = "";
+      if (refFile) refText = await parseDocx(refFile);
+
+      const content = await gemini.generateLesson(
+        lesson.info,
+        sampleStructure,
+        { 
+          school: config.schoolName, 
+          dept: config.departmentName, 
+          teacher: config.teacherName, 
+          year: config.schoolYear 
+        },
+        refText,
+        buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities)
+      );
+      
+      setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, content, status: 'completed' } : l));
+      toast.success(`Đã soạn lại tiết ${lesson.info.tiet}`);
+    } catch (err) {
+      setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, status: 'error' } : l));
+      toast.error(`Lỗi khi soạn lại tiết ${lesson.info.tiet}`);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 font-sans selection:bg-teal-100 selection:text-teal-900 transition-colors duration-300">
+      <Toaster position="top-center" richColors />
+      
+      {/* Header */}
+      <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-950/80 backdrop-blur-md border-b border-gray-100 dark:border-gray-800">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-600/20">
+              <Sparkles className="w-6 h-6 text-white" />
+            </div>
+            <h1 className="text-xl font-black tracking-tight bg-gradient-to-r from-teal-600 to-emerald-600 bg-clip-text text-transparent hidden sm:block">
+              {APP_NAME}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!config.apiKey && (
+              <span className="text-xs font-bold text-red-500 animate-pulse hidden md:block">
+                ⚠️ Cần nhập API Key để sử dụng
+              </span>
+            )}
+            <button 
+              onClick={() => setIsDarkMode(!isDarkMode)}
+              className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            >
+              {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
+            <button 
+              onClick={() => setIsApiModalOpen(true)}
+              className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-4 py-8 space-y-8">
+        {/* Hero */}
+        <section className="text-center space-y-4">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <h2 className="text-4xl md:text-5xl font-black tracking-tight text-gray-900 dark:text-white leading-tight">
+              Soạn Giáo Án GDTC <br />
+              <span className="text-teal-600">Chưa Bao Giờ Dễ Dàng Đến Thế</span>
+            </h2>
+            <p className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4">
+              Tự động hóa quy trình soạn thảo giáo án chuẩn cấu trúc bằng sức mạnh của Gemini AI. 
+              Tiết kiệm hàng giờ làm việc mỗi tuần.
+            </p>
+          </motion.div>
+        </section>
+
+        {/* Configuration Section */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-8">
+            {/* Step 1: Upload */}
+            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center text-orange-600">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl font-bold">1. Tải lên tài liệu</h3>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <FileUploader 
+                  label="Giáo án mẫu (.docx)"
+                  description="Để AI học cấu trúc giáo án của bạn"
+                  file={sampleFile}
+                  onFileSelect={setSampleFile}
+                  required
+                />
+                <FileUploader 
+                  label="Kế hoạch dạy (.docx)"
+                  description="Chứa danh sách tiết và nội dung"
+                  file={scheduleFile}
+                  onFileSelect={setScheduleFile}
+                  required
+                />
+              </div>
+              <FileUploader 
+                label="Tài liệu tham khảo (.docx)"
+                description="Bổ sung kiến thức chuyên môn (tùy chọn)"
+                file={refFile}
+                onFileSelect={setRefFile}
+              />
+            </div>
+
+            {/* Step 2: Config */}
+            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 bg-pink-100 dark:bg-pink-900/30 rounded-lg flex items-center justify-center text-pink-600">
+                  <Settings className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl font-bold">2. Thông tin & Model</h3>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Tên trường</label>
+                  <input 
+                    type="text" 
+                    value={config.schoolName}
+                    onChange={(e) => saveConfig({ schoolName: e.target.value })}
+                    placeholder="VD: THPT Chuyên Hà Nội - Amsterdam"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Tổ bộ môn</label>
+                  <input 
+                    type="text" 
+                    value={config.departmentName}
+                    onChange={(e) => saveConfig({ departmentName: e.target.value })}
+                    placeholder="VD: Tổ Giáo dục Thể chất"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Tên giáo viên</label>
+                  <input 
+                    type="text" 
+                    value={config.teacherName}
+                    onChange={(e) => saveConfig({ teacherName: e.target.value })}
+                    placeholder="VD: Nguyễn Văn A"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Năm học</label>
+                  <input 
+                    type="text" 
+                    value={config.schoolYear}
+                    onChange={(e) => saveConfig({ schoolYear: e.target.value })}
+                    placeholder="VD: 2025-2026"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-sm font-medium text-gray-500">Chọn Model AI</label>
+                <ModelSelector 
+                  selectedModel={config.model}
+                  onSelect={(id) => saveConfig({ model: id })}
+                />
+              </div>
+
+              {/* Teaching Methods Selector */}
+              <TeachingMethodSelector
+                selectedMethodIds={selectedMethodIds}
+                selectedTechniqueIds={selectedTechniqueIds}
+                selectedActivities={selectedActivities}
+                onMethodsChange={setSelectedMethodIds}
+                onTechniquesChange={setSelectedTechniqueIds}
+                onActivitiesChange={setSelectedActivities}
+              />
+            </div>
+          </div>
+
+          {/* Sidebar: Progress & Actions */}
+          <div className="space-y-6">
+            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 sticky top-24">
+              <h3 className="text-lg font-bold mb-6">Trạng thái xử lý</h3>
+              
+              <div className="space-y-6">
+                {steps.map((step, idx) => (
+                  <div key={step.id} className="flex gap-4">
+                    <div className="flex flex-col items-center">
+                      <div className={cn(
+                        "w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 transition-colors",
+                        step.status === 'completed' ? "bg-teal-600 border-teal-600 text-white" :
+                        step.status === 'processing' ? "bg-teal-100 border-teal-600 text-teal-600 animate-pulse" :
+                        step.status === 'error' ? "bg-red-100 border-red-500 text-red-500" :
+                        "bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400"
+                      )}>
+                        {step.status === 'completed' ? <CheckCircle2 className="w-3 h-3" /> : idx + 1}
+                      </div>
+                      {idx < steps.length - 1 && (
+                        <div className={cn(
+                          "w-0.5 h-full min-h-[20px] my-1 transition-colors",
+                          step.status === 'completed' ? "bg-teal-600" : "bg-gray-100 dark:bg-gray-800"
+                        )} />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <p className={cn(
+                        "text-sm font-bold transition-colors",
+                        step.status === 'completed' ? "text-teal-600" :
+                        step.status === 'processing' ? "text-teal-600" :
+                        "text-gray-500"
+                      )}>
+                        {step.label}
+                      </p>
+                      {step.status === 'processing' && (
+                        <p className="text-[10px] text-teal-500 mt-1">Đang xử lý...</p>
+                      )}
+                      {step.status === 'error' && (
+                        <p className="text-[10px] text-red-500 mt-1">{step.error}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button 
+                onClick={startGeneration}
+                disabled={isGenerating || !sampleFile || !scheduleFile}
+                className="w-full mt-8 py-4 rounded-2xl bg-teal-600 text-white font-bold shadow-xl shadow-teal-600/30 hover:bg-teal-700 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Đang xử lý...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-5 h-5" />
+                    Bắt đầu tạo giáo án
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Lesson Selector Section */}
+        <AnimatePresence>
+          {showLessonSelector && extractedLessons.length > 0 && (
+            <motion.section
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 bg-teal-100 dark:bg-teal-900/30 rounded-lg flex items-center justify-center text-teal-600">
+                    <ListChecks className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-xl font-bold">
+                    Chọn tiết dạy cần tạo giáo án
+                    <span className="text-sm font-normal text-gray-500 ml-2">
+                      ({selectedLessonIndices.size}/{extractedLessons.length} đã chọn)
+                    </span>
+                  </h3>
+                </div>
+                <button
+                  onClick={toggleAllLessons}
+                  className="text-sm font-medium text-teal-600 hover:text-teal-700 transition-colors"
+                >
+                  {selectedLessonIndices.size === extractedLessons.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {extractedLessons.map((lesson, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => toggleLessonSelection(idx)}
+                    className={cn(
+                      "flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all",
+                      selectedLessonIndices.has(idx)
+                        ? "border-teal-500 bg-teal-50 dark:bg-teal-900/20"
+                        : "border-gray-100 dark:border-gray-800 hover:border-teal-200 dark:hover:border-teal-800"
+                    )}
+                  >
+                    {selectedLessonIndices.has(idx)
+                      ? <SquareCheck className="w-5 h-5 text-teal-600 shrink-0" />
+                      : <Square className="w-5 h-5 text-gray-300 dark:text-gray-600 shrink-0" />
+                    }
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-gray-900 dark:text-white truncate">
+                        Tiết {lesson.tiet}: {lesson.noi_dung}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Tuần {lesson.tuan} • {lesson.ngay_day}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={generateSelectedLessons}
+                disabled={isGenerating || selectedLessonIndices.size === 0}
+                className="w-full py-4 rounded-2xl bg-teal-600 text-white font-bold shadow-xl shadow-teal-600/30 hover:bg-teal-700 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Đang sinh giáo án...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-5 h-5" />
+                    Sinh giáo án cho {selectedLessonIndices.size} tiết đã chọn
+                  </>
+                )}
+              </button>
+            </motion.section>
+          )}
+        </AnimatePresence>
+
+        {/* Results Section */}
+        <AnimatePresence>
+          {lessons.length > 0 && (
+            <motion.section 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="space-y-6"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-2xl font-black tracking-tight">Danh sách giáo án đã sinh</h3>
+                <button 
+                  onClick={() => downloadAllAsZip(lessons)}
+                  disabled={!lessons.some(l => l.status === 'completed')}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4" />
+                  Tải tất cả (.zip)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {lessons.map((lesson, idx) => (
+                  <LessonItem 
+                    key={idx} 
+                    lesson={lesson} 
+                    onRegenerate={() => regenerateLesson(idx)} 
+                  />
+                ))}
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </main>
+
+      <footer className="border-t border-gray-100 dark:border-gray-800 mt-20 py-12 bg-white dark:bg-gray-950">
+        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-teal-600 rounded-lg flex items-center justify-center">
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <span className="font-bold text-gray-900 dark:text-white">{APP_NAME}</span>
+          </div>
+          
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            © 2026 • Công cụ hỗ trợ giáo viên THPT Việt Nam
+          </p>
+
+          <div className="flex items-center gap-4">
+            <a href="#" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+              <Github className="w-5 h-5" />
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      <ApiKeyModal 
+        isOpen={isApiModalOpen}
+        onClose={() => setIsApiModalOpen(false)}
+        onSave={(key) => saveConfig({ apiKey: key })}
+        initialKey={config.apiKey}
+      />
+    </div>
+  );
+}

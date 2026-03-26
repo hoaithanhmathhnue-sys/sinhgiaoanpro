@@ -1,0 +1,29 @@
+export interface LessonInfo {
+  tiet: number;
+  tuan: number;
+  ngay_day: string;
+  noi_dung: string;
+  ghi_chu?: string;
+}
+
+export interface AppConfig {
+  apiKey: string;
+  model: string;
+  schoolName: string;
+  departmentName: string;
+  teacherName: string;
+  schoolYear: string;
+}
+
+export interface GenerationStep {
+  id: 'analyze-sample' | 'extract-schedule' | 'generate-content';
+  label: string;
+  status: 'idle' | 'processing' | 'completed' | 'error';
+  error?: string;
+}
+
+export interface GeneratedLesson {
+  info: LessonInfo;
+  content: string;
+  status: 'idle' | 'generating' | 'completed' | 'error';
+}
