@@ -31,7 +31,7 @@ import { TeachingMethodSelector } from './components/TeachingMethodSelector';
 import { ManualLessonInput, ManualLessonEntry } from './components/ManualLessonInput';
 
 import { GeminiService } from './services/geminiService';
-import { parseDocx } from './services/docxParser';
+import { parseFile } from './services/fileParser';
 import { downloadAllAsZip } from './services/zipService';
 
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
@@ -47,6 +47,7 @@ export default function App() {
     model: localStorage.getItem('gemini_model') || DEFAULT_MODEL,
     schoolLevel: localStorage.getItem('school_level') || '',
     classLevel: localStorage.getItem('class_level') || '',
+    subjectName: localStorage.getItem('subject_name') || '',
     schoolName: localStorage.getItem('school_name') || '',
     departmentName: localStorage.getItem('department_name') || '',
     teacherName: localStorage.getItem('teacher_name') || '',
@@ -177,12 +178,14 @@ export default function App() {
     const gemini = new GeminiService(config.apiKey, config.model);
 
     // Check for valid manual entries
-    const validManualEntries = manualEntries.filter(e => e.tiet.trim());
+    const validManualEntries = manualEntries.filter(e => 
+      e.loai === 'bai' ? (e.tenBai?.trim()) : (e.tiet?.trim())
+    );
 
     try {
       // Step 1: Analyze Sample
       updateStep('analyze-sample', 'processing');
-      const sampleText = await parseDocx(sampleFile);
+      const sampleText = await parseFile(sampleFile);
       const structure = await gemini.analyzeSample(sampleText);
       setSampleStructure(structure);
       updateStep('analyze-sample', 'completed');
@@ -193,15 +196,30 @@ export default function App() {
         // Use manual entries — skip file extraction
         updateStep('extract-schedule', 'processing');
         schedule = validManualEntries.map((entry) => {
-          // Parse "30, 31" → multiple lessons, or "30" → single
-          const tietParts = entry.tiet.split(/[,;\s]+/).filter(Boolean);
-          return tietParts.map((t, i) => ({
-            tiet: parseInt(t) || (i + 1),
-            tuan: 0,
-            ngay_day: '',
-            noi_dung: entry.noiDung.trim() || `Tiết ${t}`,
-            ghi_chu: entry.chuDe.trim() ? `Chủ đề: ${entry.chuDe}` : '',
-          }));
+          if (entry.loai === 'bai') {
+            // Loại "bài" — soạn trọn bài, không chia tiết
+            return [{
+              tiet: 0,
+              tuan: 0,
+              ngay_day: '',
+              noi_dung: entry.tenBai.trim() || entry.noiDung.trim() || 'Bài học',
+              ghi_chu: [
+                entry.chuDe?.trim() ? `Chủ đề: ${entry.chuDe}` : '',
+                entry.noiDung?.trim() ? `Nội dung: ${entry.noiDung}` : '',
+                'SOẠN TRỌN BÀI (không chia tiết)',
+              ].filter(Boolean).join(' | '),
+            }];
+          } else {
+            // Loại "tiết" — parse "30, 31" → multiple lessons
+            const tietParts = entry.tiet.split(/[,;\s]+/).filter(Boolean);
+            return tietParts.map((t, i) => ({
+              tiet: parseInt(t) || (i + 1),
+              tuan: 0,
+              ngay_day: '',
+              noi_dung: entry.noiDung?.trim() || `Tiết ${t}`,
+              ghi_chu: entry.chuDe?.trim() ? `Chủ đề: ${entry.chuDe}` : '',
+            }));
+          }
         }).flat();
         updateStep('extract-schedule', 'completed');
       } else {
@@ -210,7 +228,7 @@ export default function App() {
         if (!scheduleFile) {
           throw new Error("Chưa có file kế hoạch và chưa khai báo tiết học thủ công.");
         }
-        const scheduleText = await parseDocx(scheduleFile);
+        const scheduleText = await parseFile(scheduleFile);
         schedule = await gemini.extractSchedule(scheduleText);
       }
       
@@ -263,7 +281,7 @@ export default function App() {
 
       let refText = "";
       if (refFile) {
-        refText = await parseDocx(refFile);
+        refText = await parseFile(refFile);
       }
 
       for (let i = 0; i < initialLessons.length; i++) {
@@ -279,7 +297,8 @@ export default function App() {
               teacher: config.teacherName,
               year: config.schoolYear,
               level: config.schoolLevel,
-              classLevel: config.classLevel
+              classLevel: config.classLevel,
+              subjectName: config.subjectName
             },
             refText,
             buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
@@ -332,7 +351,7 @@ export default function App() {
     
     try {
       let refText = "";
-      if (refFile) refText = await parseDocx(refFile);
+      if (refFile) refText = await parseFile(refFile);
 
       const content = await gemini.generateLesson(
         lesson.info,
@@ -343,7 +362,8 @@ export default function App() {
           teacher: config.teacherName, 
           year: config.schoolYear,
           level: config.schoolLevel,
-          classLevel: config.classLevel
+          classLevel: config.classLevel,
+          subjectName: config.subjectName
         },
         refText,
         buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
@@ -404,11 +424,11 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
           >
             <h2 className="text-4xl md:text-5xl font-black tracking-tight text-gray-900 dark:text-white leading-tight">
-              Soạn Giáo Án GDTC <br />
-              <span className="text-teal-600">Chưa Bao Giờ Dễ Dàng Đến Thế</span>
+              SOẠN GIÁO ÁN DỄ DÀNG <br />
+              <span className="text-teal-600">CHỈ VỚI 1 CLICK</span>
             </h2>
             <p className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4">
-              Tự động hóa quy trình soạn thảo giáo án chuẩn cấu trúc bằng sức mạnh của Gemini AI. 
+              Tự động hóa quy trình soạn thảo giáo án TẤT CẢ CÁC MÔN chuẩn cấu trúc bằng sức mạnh của Gemini AI. 
               Tiết kiệm hàng giờ làm việc mỗi tuần.
             </p>
           </motion.div>
@@ -493,6 +513,19 @@ export default function App() {
                   </select>
                 </div>
                 <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-500">Môn học <span className="text-red-500">*</span></label>
+                  <input 
+                    type="text" 
+                    value={config.subjectName}
+                    onChange={(e) => saveConfig({ subjectName: e.target.value })}
+                    placeholder="VD: Toán, Ngữ Văn, GDTC, Tiếng Anh..."
+                    className={cn(
+                      "w-full px-4 py-2.5 rounded-xl border bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500",
+                      config.subjectName ? "border-gray-200 dark:border-gray-800" : "border-red-300 dark:border-red-700"
+                    )}
+                  />
+                </div>
+                <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-500">Tên trường</label>
                   <input 
                     type="text" 
@@ -565,6 +598,7 @@ export default function App() {
                 onMethodsChange={handleMethodsChange}
                 onTechniquesChange={handleTechniquesChange}
                 onActivitiesChange={handleActivitiesChange}
+                subjectName={config.subjectName}
               />
             </div>
           </div>

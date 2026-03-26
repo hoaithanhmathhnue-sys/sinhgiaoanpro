@@ -11,6 +11,7 @@ export interface AppConfig {
   model: string;
   schoolLevel: string;
   classLevel: string;
+  subjectName: string;
   schoolName: string;
   departmentName: string;
   teacherName: string;

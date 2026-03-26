@@ -16,7 +16,7 @@ I. MỤC TIÊU
    1. Về kiến thức (3-4 gạch đầu dòng)
    2. Năng lực
       - Năng lực chung (3 mục: tự chủ/tự học, giao tiếp/hợp tác, giải quyết vấn đề)
-      - Năng lực GDTC (3-4 mục chuyên môn)
+      - Năng lực đặc thù môn học (3-4 mục chuyên môn phù hợp với môn dạy)
    3. Phẩm chất (4-5 mục: chăm chỉ, trung thực, kỷ luật, trách nhiệm, tự tin)
 
 II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
@@ -24,21 +24,21 @@ II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
    2. Đối với học sinh (3 gạch đầu dòng)
 
 III. TIẾN TRÌNH DẠY HỌC
-   A. HOẠT ĐỘNG KHỞI ĐỘNG (15-20 phút)
+   A. HOẠT ĐỘNG KHỞI ĐỘNG (5-10 phút)
       a. Mục tiêu
       b. Nội dung
       c. Sản phẩm
       d. Tổ chức thực hiện (4 bước)
-   B. HOẠT ĐỘNG HÌNH THÀNH KIẾN THỨC VÀ LUYỆN TẬP (25-30 phút)
+   B. HOẠT ĐỘNG HÌNH THÀNH KIẾN THỨC (15-20 phút)
       a. Mục tiêu
       b. Nội dung
       c. Sản phẩm
       d. Tổ chức thực hiện (4 bước)
-      + BẢNG LỖI SAI THƯỜNG MẮC & BIỆN PHÁP KHẮC PHỤC (bảng 2 cột)
-   C. HOẠT ĐỘNG VẬN DỤNG (10-15 phút)
+   C. HOẠT ĐỘNG LUYỆN TẬP (10-15 phút)
       a. Mục tiêu | b. Nội dung | c. Sản phẩm | d. Tổ chức thực hiện (4 bước)
-   D. HOẠT ĐỘNG THƯ GIÃN VÀ HỒI PHỤC (10-15 phút)
+   D. HOẠT ĐỘNG VẬN DỤNG (5-10 phút)
       a. Mục tiêu | b. Nội dung | c. Sản phẩm | d. Tổ chức thực hiện (4 bước)
 
 HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
 `;
+

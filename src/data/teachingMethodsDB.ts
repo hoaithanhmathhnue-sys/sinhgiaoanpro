@@ -73,17 +73,224 @@ export const TEACHING_TECHNIQUES: TeachingTechniqueOption[] = [
   { id: 'open_exercise', name: 'Bài tập mở', description: 'Cho phép nhiều cách giải, nhiều đáp án', group: 'application', groupLabel: 'Kỹ thuật Vận dụng' },
 ];
 
-// Hoạt động học tập phổ biến cho GDTC
-export const PE_SPECIFIC_ACTIVITIES = [
-  'Trò chơi vận động khởi động',
-  'Tập luyện theo nhóm kỹ năng',
+// Hoạt động học tập đặc thù THEO MÔN HỌC
+const ACTIVITIES_BY_SUBJECT: Record<string, string[]> = {
+  // Khoa học tự nhiên
+  'toán': [
+    'Giải bài tập theo nhóm',
+    'Trò chơi toán học (đố vui, ô chữ số)',
+    'Thảo luận phương pháp giải khác nhau',
+    'Sử dụng GeoGebra/Desmos minh họa',
+    'Bài tập phân hóa 3 mức độ',
+    'Trình bày lời giải trước lớp',
+    'Sáng tạo đề bài thực tế',
+    'Peer Assessment chấm bài chéo',
+  ],
+  'vật lý': [
+    'Thí nghiệm thực hành trực tiếp',
+    'Mô phỏng PhET/thí nghiệm ảo',
+    'Phân tích hiện tượng thực tế',
+    'Thiết kế thí nghiệm đơn giản',
+    'Thảo luận nhóm giải thích hiện tượng',
+    'Xử lý số liệu và vẽ đồ thị',
+    'Bài tập vận dụng liên hệ đời sống',
+    'Trình bày poster kết quả TN',
+  ],
+  'hóa học': [
+    'Thí nghiệm hóa học trực tiếp',
+    'Quan sát và mô tả hiện tượng',
+    'Cân bằng phương trình hóa học',
+    'Bài tập tính toán theo PTHH',
+    'Mô phỏng cấu trúc phân tử 3D',
+    'Thảo luận ứng dụng thực tiễn',
+    'Thiết kế thí nghiệm an toàn',
+    'Trò chơi nhận diện chất/phản ứng',
+  ],
+  'sinh học': [
+    'Quan sát mẫu vật/tiêu bản',
+    'Thí nghiệm sinh học thực hành',
+    'Sơ đồ tư duy hệ thống hóa',
+    'Phân tích hình ảnh/video sinh học',
+    'Thảo luận tình huống sinh thái',
+    'Dự án nghiên cứu nhỏ',
+    'Trò chơi phân loại sinh vật',
+    'Liên hệ kiến thức với sức khỏe',
+  ],
+  // Khoa học xã hội
+  'ngữ văn': [
+    'Đọc diễn cảm/đọc phân vai',
+    'Thảo luận phân tích tác phẩm',
+    'Viết sáng tạo theo chủ đề',
+    'Đóng vai nhân vật văn học',
+    'Tranh luận về quan điểm tác giả',
+    'Sơ đồ tư duy cốt truyện',
+    'Peer Review bài viết',
+    'Trình bày cảm nhận trước lớp',
+  ],
+  'lịch sử': [
+    'Phân tích tư liệu/hình ảnh lịch sử',
+    'Đóng vai nhân vật lịch sử',
+    'Lập bảng niên biểu sự kiện',
+    'Thảo luận nhóm đánh giá sự kiện',
+    'So sánh các giai đoạn lịch sử',
+    'Trình bày poster/infographic',
+    'Xem và phân tích phim tài liệu',
+    'Liên hệ bài học từ lịch sử',
+  ],
+  'địa lý': [
+    'Đọc và phân tích bản đồ',
+    'Xử lý số liệu thống kê',
+    'Vẽ biểu đồ/lát cắt địa hình',
+    'Thảo luận vấn đề môi trường',
+    'Phân tích ảnh vệ tinh/Google Earth',
+    'Dự án điều tra địa phương',
+    'Trò chơi nhận biết vị trí địa lý',
+    'Liên hệ kiến thức với thời sự',
+  ],
+  'gdcd': [
+    'Thảo luận tình huống đạo đức',
+    'Đóng vai xử lý tình huống pháp luật',
+    'Phân tích case study thực tế',
+    'Tranh luận về vấn đề xã hội',
+    'Dự án phục vụ cộng đồng',
+    'Xây dựng bộ quy tắc ứng xử',
+    'Phỏng vấn/khảo sát thực tế',
+    'Trình bày quan điểm cá nhân',
+  ],
+  // Ngoại ngữ
+  'tiếng anh': [
+    'Role-play hội thoại theo tình huống',
+    'Nghe và hoàn thành phiếu bài tập',
+    'Đọc hiểu và trả lời câu hỏi',
+    'Viết đoạn văn/email/thư theo mẫu',
+    'Trò chơi từ vựng (Kahoot, Quizlet)',
+    'Thảo luận nhóm bằng tiếng Anh',
+    'Presentation trước lớp',
+    'Peer Correction sửa lỗi bài viết',
+  ],
+  // Thể chất & Nghệ thuật
+  'gdtc': [
+    'Trò chơi vận động khởi động',
+    'Tập luyện theo nhóm kỹ năng',
+    'Thi đấu/thi thử giữa các nhóm',
+    'Phân tích kỹ thuật qua video/hình ảnh',
+    'Sửa lỗi kỹ thuật theo cặp (Peer Coaching)',
+    'Trạm tập luyện xoay vòng (Circuit Training)',
+    'Tập luyện theo mức độ (phân hóa thể lực)',
+    'Trò chơi dân gian có vận động',
+  ],
+  'âm nhạc': [
+    'Nghe nhạc và cảm nhận',
+    'Thực hành hát/chơi nhạc cụ',
+    'Phân tích tác phẩm âm nhạc',
+    'Sáng tạo giai điệu/tiết tấu',
+    'Biểu diễn nhóm trước lớp',
+    'Trò chơi nhận biết nhạc cụ/giai điệu',
+    'Vận động theo nhạc',
+    'So sánh các thể loại âm nhạc',
+  ],
+  'mỹ thuật': [
+    'Thực hành vẽ/tạo hình',
+    'Phân tích tác phẩm mỹ thuật',
+    'Thiết kế sản phẩm sáng tạo',
+    'Gallery Walk trưng bày tác phẩm',
+    'Peer Review đánh giá tác phẩm',
+    'Sử dụng Canva/công cụ số thiết kế',
+    'Thảo luận xu hướng nghệ thuật',
+    'Dự án mỹ thuật ứng dụng',
+  ],
+  'tin học': [
+    'Thực hành lập trình trên máy tính',
+    'Debug và sửa lỗi code theo cặp',
+    'Thiết kế thuật toán bằng sơ đồ',
+    'Dự án phần mềm nhóm',
+    'Trình bày demo sản phẩm',
+    'Thảo luận an toàn thông tin',
+    'Trò chơi logic/thuật toán',
+    'Thực hành ứng dụng công cụ số',
+  ],
+  'công nghệ': [
+    'Thực hành chế tạo/lắp ráp',
+    'Thiết kế bản vẽ kỹ thuật',
+    'Phân tích quy trình công nghệ',
+    'Dự án STEM ứng dụng',
+    'Thảo luận giải pháp kỹ thuật',
+    'Tham quan mô hình/xưởng thực hành',
+    'Đánh giá sản phẩm công nghệ',
+    'Trình bày ý tưởng thiết kế',
+  ],
+};
+
+// Danh sách chung (fallback khi không nhận diện được môn)
+export const DEFAULT_ACTIVITIES = [
+  'Thảo luận nhóm chuyên đề',
+  'Thực hành/thí nghiệm trực tiếp',
+  'Phân tích tình huống thực tế',
+  'Trò chơi học tập khởi động',
+  'Tập luyện kỹ năng theo nhóm',
   'Thi đấu/thi thử giữa các nhóm',
-  'Phân tích kỹ thuật qua video/hình ảnh',
-  'Sửa lỗi kỹ thuật theo cặp (Peer Coaching)',
-  'Trạm tập luyện xoay vòng (Circuit Training)',
-  'Tập luyện theo mức độ (phân hóa thể lực)',
-  'Trò chơi dân gian có vận động',
+  'Phân tích qua video/hình ảnh minh họa',
+  'Sửa lỗi theo cặp (Peer Coaching)',
+  'Trạm học tập xoay vòng (Station Rotation)',
+  'Sáng tạo sản phẩm/dự án mini',
+  'Trình bày/thuyết trình trước lớp',
+  'Thực hành ứng dụng công nghệ số',
 ];
+
+/**
+ * Trả danh sách hoạt động đặc thù dựa trên tên môn học
+ */
+export function getSubjectActivities(subjectName: string): string[] {
+  if (!subjectName) return DEFAULT_ACTIVITIES;
+
+  const normalized = subjectName.toLowerCase().trim();
+
+  // Tìm khớp trực tiếp
+  if (ACTIVITIES_BY_SUBJECT[normalized]) {
+    return ACTIVITIES_BY_SUBJECT[normalized];
+  }
+
+  // Tìm khớp một phần (VD: "Giáo dục thể chất" → "gdtc", "Toán học" → "toán")
+  const ALIASES: Record<string, string> = {
+    'giáo dục thể chất': 'gdtc',
+    'thể dục': 'gdtc',
+    'thể chất': 'gdtc',
+    'toán học': 'toán',
+    'toán': 'toán',
+    'vật lí': 'vật lý',
+    'hoá học': 'hóa học',
+    'hóa': 'hóa học',
+    'sinh': 'sinh học',
+    'văn': 'ngữ văn',
+    'ngữ văn': 'ngữ văn',
+    'sử': 'lịch sử',
+    'lịch sử': 'lịch sử',
+    'địa': 'địa lý',
+    'địa lí': 'địa lý',
+    'english': 'tiếng anh',
+    'anh': 'tiếng anh',
+    'anh văn': 'tiếng anh',
+    'gdcd': 'gdcd',
+    'giáo dục công dân': 'gdcd',
+    'kinh tế và pháp luật': 'gdcd',
+    'nhạc': 'âm nhạc',
+    'mĩ thuật': 'mỹ thuật',
+    'nghệ thuật': 'mỹ thuật',
+    'it': 'tin học',
+    'lập trình': 'tin học',
+    'khtn': 'vật lý',
+    'khoa học tự nhiên': 'vật lý',
+  };
+
+  for (const [alias, key] of Object.entries(ALIASES)) {
+    if (normalized.includes(alias)) {
+      return ACTIVITIES_BY_SUBJECT[key] || DEFAULT_ACTIVITIES;
+    }
+  }
+
+  return DEFAULT_ACTIVITIES;
+}
+
 
 /**
  * Build prompt context string from selected methods & techniques
@@ -121,7 +328,7 @@ export function buildTeachingMethodsPrompt(
   }
 
   if (selectedActivities.length > 0) {
-    prompt += '\nHOẠT ĐỘNG HỌC TẬP ĐẶC THÙ GDTC:\n';
+    prompt += '\nHOẠT ĐỘNG HỌC TẬP ĐẶC THÙ:\n';
     selectedActivities.forEach(a => {
       prompt += `- ${a}\n`;
     });

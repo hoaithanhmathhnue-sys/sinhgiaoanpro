@@ -136,13 +136,14 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
-    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string },
+    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string },
     referenceText?: string,
     teachingMethodsPrompt?: string,
     competenciesPrompt?: string
   ): Promise<string> {
     return this.callWithFallback(async (model) => {
-      const prompt = `Viết giáo án GDTC chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.
+      const subjectLabel = schoolInfo.subjectName || 'môn học';
+      const prompt = `Viết giáo án ${subjectLabel} chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.
 
 Tuân thủ CHÍNH XÁC cấu trúc chuẩn sau:
 ${LESSON_STRUCTURE_PROMPT}
@@ -151,6 +152,7 @@ Cấu trúc phân tích từ giáo án mẫu:
 ${structure}
 
 Thông tin bổ sung:
+- Môn học: ${subjectLabel}
 - Cấp học: ${schoolInfo.level || '[Cấp học]'}
 - Lớp: ${schoolInfo.classLevel || '[Lớp]'}
 - Trường: ${schoolInfo.school || '[Tên trường]'}
@@ -166,12 +168,12 @@ ${lesson.ghi_chu ? `\n⚠️ CHỦ ĐỀ BẮT BUỘC: ${lesson.ghi_chu}\nGiáo 
 YÊU CẦU BẮT BUỘC:
 - Mỗi hoạt động A/B/C/D có đủ 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện
 - Mục d luôn có 4 bước: Bước 1, Bước 2, Bước 3, Bước 4
-- Phần B PHẢI có bảng lỗi sai thường mắc (ít nhất 4 lỗi) dưới dạng bảng markdown 2 cột: | Lỗi sai | Biện pháp khắc phục |
-- Nội dung bài tập chi tiết, cụ thể, phù hợp nội dung tiết dạy
+- Nội dung bài tập chi tiết, cụ thể, phù hợp NỘI DUNG TIẾT DẠY và ĐẶC THÙ MÔN ${subjectLabel.toUpperCase()}
 - Đủ 7-8 trang khi in A4
 - Phần Hướng dẫn về nhà: 5-7 gạch đầu dòng
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
+- Năng lực đặc thù phải PHÙ HỢP với môn ${subjectLabel} (KHÔNG dùng năng lực của môn khác)
 ${teachingMethodsPrompt || ''}
 ${competenciesPrompt || ''}
 
@@ -186,3 +188,4 @@ ${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
     });
   }
 }
+

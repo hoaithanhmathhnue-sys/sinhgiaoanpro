@@ -13,7 +13,7 @@ import { cn } from '../lib/utils';
 import { 
   TEACHING_METHODS, 
   TEACHING_TECHNIQUES, 
-  PE_SPECIFIC_ACTIVITIES,
+  getSubjectActivities,
   type TeachingMethodOption,
   type TeachingTechniqueOption
 } from '../data/teachingMethodsDB';
@@ -25,6 +25,7 @@ interface TeachingMethodSelectorProps {
   onMethodsChange: (ids: string[]) => void;
   onTechniquesChange: (ids: string[]) => void;
   onActivitiesChange: (activities: string[]) => void;
+  subjectName?: string;
 }
 
 export const TeachingMethodSelector: React.FC<TeachingMethodSelectorProps> = ({
@@ -34,7 +35,9 @@ export const TeachingMethodSelector: React.FC<TeachingMethodSelectorProps> = ({
   onMethodsChange,
   onTechniquesChange,
   onActivitiesChange,
+  subjectName = '',
 }) => {
+  const subjectActivities = getSubjectActivities(subjectName);
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
 
   const toggleSection = (section: string) => {
@@ -196,7 +199,7 @@ export const TeachingMethodSelector: React.FC<TeachingMethodSelectorProps> = ({
         )}
       </div>
 
-      {/* Section 3: Hoạt động GDTC */}
+      {/* Section 3: Hoạt động đặc thù */}
       <div className="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
         <button
           onClick={() => toggleSection('activities')}
@@ -204,7 +207,9 @@ export const TeachingMethodSelector: React.FC<TeachingMethodSelectorProps> = ({
         >
           <div className="flex items-center gap-2">
             <Dumbbell className="w-4 h-4 text-green-500" />
-            <span className="font-semibold text-sm">Hoạt động đặc thù GDTC</span>
+            <span className="font-semibold text-sm">
+              Hoạt động đặc thù{subjectName ? ` — ${subjectName}` : ' môn học'}
+            </span>
             {selectedActivities.length > 0 && (
               <span className="px-1.5 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded text-xs font-bold">
                 {selectedActivities.length}
@@ -216,8 +221,13 @@ export const TeachingMethodSelector: React.FC<TeachingMethodSelectorProps> = ({
         
         {expandedSection === 'activities' && (
           <div className="p-3 bg-gray-50 dark:bg-gray-950 border-t border-gray-100 dark:border-gray-800">
+            {subjectName && (
+              <p className="text-xs text-green-600 dark:text-green-400 mb-2 font-medium">
+                📚 Hiện hoạt động gợi ý cho môn: <strong>{subjectName}</strong>
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {PE_SPECIFIC_ACTIVITIES.map(activity => (
+              {subjectActivities.map(activity => (
                 <button
                   key={activity}
                   onClick={() => toggleActivity(activity)}
