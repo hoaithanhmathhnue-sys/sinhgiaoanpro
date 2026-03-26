@@ -27,6 +27,7 @@ import { ModelSelector } from './components/ModelSelector';
 import { FileUploader } from './components/FileUploader';
 import { LessonItem } from './components/LessonItem';
 import { TeachingMethodSelector } from './components/TeachingMethodSelector';
+import { ManualLessonInput, ManualLessonEntry } from './components/ManualLessonInput';
 
 import { GeminiService } from './services/geminiService';
 import { parseDocx } from './services/docxParser';
@@ -75,6 +76,9 @@ export default function App() {
   const [selectedTechniqueIds, setSelectedTechniqueIds] = useState<string[]>([]);
   const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
 
+  // Manual lesson input state
+  const [manualEntries, setManualEntries] = useState<ManualLessonEntry[]>([]);
+
   // Effects
   useEffect(() => {
     if (isDarkMode) {
@@ -104,14 +108,22 @@ export default function App() {
       setIsApiModalOpen(true);
       return;
     }
-    if (!sampleFile || !scheduleFile) {
-      toast.error("Vui lòng tải lên giáo án mẫu và kế hoạch dạy!");
+    const hasManualEntries = manualEntries.some(e => e.tiet.trim());
+    if (!sampleFile) {
+      toast.error("Vui lòng tải lên giáo án mẫu!");
+      return;
+    }
+    if (!scheduleFile && !hasManualEntries) {
+      toast.error("Vui lòng tải lên kế hoạch dạy hoặc khai báo tiết học thủ công!");
       return;
     }
 
     setIsGenerating(true);
     setLessons([]);
     const gemini = new GeminiService(config.apiKey, config.model);
+
+    // Check for valid manual entries
+    const validManualEntries = manualEntries.filter(e => e.tiet.trim());
 
     try {
       // Step 1: Analyze Sample
@@ -121,10 +133,32 @@ export default function App() {
       setSampleStructure(structure);
       updateStep('analyze-sample', 'completed');
 
-      // Step 2: Extract Schedule
-      updateStep('extract-schedule', 'processing');
-      const scheduleText = await parseDocx(scheduleFile);
-      const schedule = await gemini.extractSchedule(scheduleText);
+      let schedule: LessonInfo[];
+
+      if (validManualEntries.length > 0) {
+        // Use manual entries — skip file extraction
+        updateStep('extract-schedule', 'processing');
+        schedule = validManualEntries.map((entry) => {
+          // Parse "30, 31" → multiple lessons, or "30" → single
+          const tietParts = entry.tiet.split(/[,;\s]+/).filter(Boolean);
+          return tietParts.map((t, i) => ({
+            tiet: parseInt(t) || (i + 1),
+            tuan: 0,
+            ngay_day: '',
+            noi_dung: entry.noiDung.trim() || `Tiết ${t}`,
+            ghi_chu: entry.chuDe.trim() ? `Chủ đề: ${entry.chuDe}` : '',
+          }));
+        }).flat();
+        updateStep('extract-schedule', 'completed');
+      } else {
+        // Extract from file
+        updateStep('extract-schedule', 'processing');
+        if (!scheduleFile) {
+          throw new Error("Chưa có file kế hoạch và chưa khai báo tiết học thủ công.");
+        }
+        const scheduleText = await parseDocx(scheduleFile);
+        schedule = await gemini.extractSchedule(scheduleText);
+      }
       
       if (schedule.length === 0) {
         throw new Error("Không tìm thấy danh sách tiết dạy trong file kế hoạch.");
@@ -425,6 +459,12 @@ export default function App() {
                 onTechniquesChange={setSelectedTechniqueIds}
                 onActivitiesChange={setSelectedActivities}
               />
+
+              {/* Manual Lesson Input */}
+              <ManualLessonInput
+                entries={manualEntries}
+                onChange={setManualEntries}
+              />
             </div>
           </div>
 
@@ -475,7 +515,7 @@ export default function App() {
 
               <button 
                 onClick={startGeneration}
-                disabled={isGenerating || !sampleFile || !scheduleFile}
+                disabled={isGenerating || !sampleFile || (!scheduleFile && !manualEntries.some(e => e.tiet.trim()))}
                 className="w-full mt-8 py-4 rounded-2xl bg-teal-600 text-white font-bold shadow-xl shadow-teal-600/30 hover:bg-teal-700 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"
               >
                 {isGenerating ? (
