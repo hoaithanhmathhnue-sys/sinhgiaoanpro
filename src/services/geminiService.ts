@@ -154,8 +154,9 @@ Thông tin bổ sung:
 - Tổ bộ môn: ${schoolInfo.dept || '[Tổ bộ môn]'}
 - Giáo viên: ${schoolInfo.teacher || '[Tên GV]'}
 - Năm học: ${schoolInfo.year || '2025-2026'}
-- Ngày dạy: ${lesson.ngay_day}
-- Tuần: ${lesson.tuan}
+- Ngày dạy: ${lesson.ngay_day || '[Ngày dạy]'}
+- Tuần: ${lesson.tuan || '[Tuần]'}
+${lesson.ghi_chu ? `\n⚠️ CHỦ ĐỀ BẮT BUỘC: ${lesson.ghi_chu}\nGiáo án PHẢI thuộc chủ đề này. Mọi hoạt động, bài tập, nội dung đều phải xoay quanh chủ đề trên.` : ''}
 
 YÊU CẦU BẮT BUỘC:
 - Mỗi hoạt động A/B/C/D có đủ 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện
