@@ -35,7 +35,7 @@ export const ManualLessonInput: React.FC<ManualLessonInputProps> = ({
     onChange(updated);
   };
 
-  const validCount = entries.filter(e => e.loai === 'tiet' ? e.tiet.trim() : e.tenBai.trim()).length;
+  const validCount = entries.filter(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()).length;
 
   return (
     <div className="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
