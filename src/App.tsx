@@ -89,7 +89,17 @@ export default function App() {
 
   // Manual lesson input state (persisted)
   const [manualEntries, setManualEntries] = useState<ManualLessonEntry[]>(() => {
-    try { return JSON.parse(localStorage.getItem('manual_entries') || '[]'); } catch { return []; }
+    try {
+      const raw = JSON.parse(localStorage.getItem('manual_entries') || '[]');
+      // Migrate old entries that don't have loai/tenBai fields
+      return raw.map((e: any) => ({
+        loai: e.loai || 'tiet',
+        tiet: e.tiet || '',
+        tenBai: e.tenBai || '',
+        noiDung: e.noiDung || '',
+        chuDe: e.chuDe || '',
+      }));
+    } catch { return []; }
   });
 
   // School level → class mapping
