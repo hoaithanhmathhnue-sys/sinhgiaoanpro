@@ -159,8 +159,9 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
-    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string },
+    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean },
     referenceText?: string,
+    textbookText?: string,
     teachingMethodsPrompt?: string,
     competenciesPrompt?: string
   ): Promise<string> {
@@ -226,8 +227,25 @@ ${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
 - TUYỆT ĐỐI KHÔNG dùng HTML tags (<p>, <b>, <font>, <br>, <table>, <tr>, <td>...). CHỈ dùng markdown thuần.
 - Năng lực đặc thù phải PHÙ HỢP với môn ${subjectLabel} (KHÔNG dùng năng lực của môn khác)
+${schoolInfo.enableAiCompetency ? `
+🤖 NĂNG LỰC AI & CNTT (BẮT BUỘC LỒNG GHÉP):
+- Tích hợp hoạt động sử dụng công cụ AI (ChatGPT, Gemini, Copilot...) hỗ trợ học tập môn ${subjectLabel}
+- Hướng dẫn HS sử dụng AI có trách nhiệm, biết phản biện kết quả AI đưa ra
+- Đề xuất phần mềm, ứng dụng CNTT phù hợp với nội dung bài dạy
+- Khai thác AI để tìm kiếm tài liệu, giải bài tập, sáng tạo nội dung
+- Lưu ý đạo đức sử dụng AI trong học tập (không gian lận, trích dẫn nguồn)
+` : ''}
 ${teachingMethodsPrompt || ''}
 ${competenciesPrompt || ''}
+
+${textbookText ? `📖 NỘI DUNG SÁCH GIÁO KHOA (BẮT BUỘC BÁM SÁT):
+Dưới đây là nội dung bài học trong sách giáo khoa. Giáo án PHẢI:
+- Bám sát CÁC MỤC, CÁC PHẦN trong nội dung SGK bên dưới
+- Sử dụng ĐÚNG các thuật ngữ, định nghĩa, ví dụ trong SGK
+- Các hoạt động dạy học phải XOAY QUANH nội dung SGK
+- Bài tập phải PHÙ HỢP với mức độ kiến thức trong SGK
+
+${textbookText}` : ''}
 
 ${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
 
