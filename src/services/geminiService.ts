@@ -38,7 +38,7 @@ export class GeminiService {
           // If quota exhausted, try next model immediately
           if (message.includes('429') || message.includes('quota') || message.includes('RESOURCE_EXHAUSTED')) {
             console.warn(`Model ${model} quota exhausted, trying next...`);
-            break; // Break retry loop, try next model
+            break;
           }
 
           // Other errors: retry with same model
@@ -64,27 +64,50 @@ export class GeminiService {
       .trim();
   }
 
-  async analyzeSample(sampleText: string): Promise<string> {
+  /**
+   * Build content parts — supports text + optional image (multimodal)
+   */
+  private buildParts(prompt: string, imageData?: { base64: string; mimeType: string }): any[] {
+    const parts: any[] = [{ text: prompt }];
+    if (imageData) {
+      parts.push({
+        inlineData: { data: imageData.base64, mimeType: imageData.mimeType }
+      });
+    }
+    return parts;
+  }
+
+  /**
+   * Analyze sample lesson plan — supports text or image input
+   */
+  async analyzeSample(
+    sampleText: string,
+    imageData?: { base64: string; mimeType: string }
+  ): Promise<string> {
     return this.callWithFallback(async (model) => {
       const prompt = `Phân tích cấu trúc giáo án mẫu sau đây. Trích xuất:
 1. Cấu trúc header (trường, tổ, GV, bảng ngày)
 2. Các phần chính (I, II, III) và phần con
 3. Format đặc biệt (bảng, bullet, bold/italic)
 4. Thời lượng mỗi hoạt động
-
-Nội dung file mẫu:
-${sampleText}`;
+${sampleText ? `\nNội dung file mẫu:\n${sampleText}` : '\nPhân tích từ ảnh giáo án đính kèm.'}`;
 
       const response = await this.genAI.models.generateContent({
         model,
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts: this.buildParts(prompt, imageData) }],
       });
 
       return response.text || "";
     });
   }
 
-  async extractSchedule(scheduleText: string): Promise<LessonInfo[]> {
+  /**
+   * Extract schedule from plan file — supports text or image input
+   */
+  async extractSchedule(
+    scheduleText: string,
+    imageData?: { base64: string; mimeType: string }
+  ): Promise<LessonInfo[]> {
     const resultText = await this.callWithFallback(async (model) => {
       const prompt = `Phân tích kế hoạch giảng dạy sau. Trích xuất danh sách các tiết dạy dưới dạng JSON array:
 [{"tiet": 1, "tuan": 1, "ngay_day": "...", "noi_dung": "...", "ghi_chu": "..."}]
@@ -95,15 +118,13 @@ CHÚ Ý:
 - "ngay_day" là ngày dạy (string)
 - "noi_dung" là nội dung/tên bài (string)
 - "ghi_chu" là ghi chú thêm nếu có (string, có thể rỗng)
-
-Nội dung kế hoạch:
-${scheduleText}
+${scheduleText ? `\nNội dung kế hoạch:\n${scheduleText}` : '\nPhân tích từ ảnh kế hoạch đính kèm.'}
 
 Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong markdown code block.`;
 
       const response = await this.genAI.models.generateContent({
         model,
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts: this.buildParts(prompt, imageData) }],
         config: { responseMimeType: "application/json" }
       });
 
@@ -114,7 +135,6 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
       const cleaned = this.stripCodeFences(resultText);
       const parsed = JSON.parse(cleaned);
       
-      // Validate structure
       if (!Array.isArray(parsed)) {
         console.error("Schedule response is not an array:", parsed);
         return [];
@@ -133,6 +153,9 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
     }
   }
 
+  /**
+   * Generate a full lesson plan
+   */
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
@@ -143,7 +166,34 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   ): Promise<string> {
     return this.callWithFallback(async (model) => {
       const subjectLabel = schoolInfo.subjectName || 'môn học';
-      const prompt = `Viết giáo án ${subjectLabel} chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.
+      
+      // Detect "SOẠN THEO BÀI | THỜI LƯỢNG: X tiết" from ghi_chu
+      const thoiLuongMatch = lesson.ghi_chu?.match(/THỜI LƯỢNG:\s*(\d+)\s*tiết/i);
+      const isSoanTheoBai = lesson.ghi_chu?.includes('SOẠN THEO BÀI');
+      const thoiLuong = thoiLuongMatch ? parseInt(thoiLuongMatch[1]) : 1;
+      
+      // Extract noi dung chi tiet if present
+      const noiDungMatch = lesson.ghi_chu?.match(/Nội dung chi tiết:\s*(.+?)(?:\s*\||$)/);
+      const noiDungChiTiet = noiDungMatch ? noiDungMatch[1].trim() : '';
+
+      let lessonHeader: string;
+      let thoiLuongPrompt = '';
+
+      if (isSoanTheoBai) {
+        lessonHeader = `Viết giáo án ${subjectLabel} chi tiết cho bài: ${lesson.noi_dung}.`;
+        thoiLuongPrompt = `
+⚠️ THỜI LƯỢNG BÀI HỌC: ${thoiLuong} tiết
+- Giáo án này cho BÀI HỌC trọn vẹn, KHÔNG phải 1 tiết đơn lẻ.
+- Thời lượng ${thoiLuong} tiết → nội dung phải ĐẦY ĐỦ, CỤ THỂ, CHI TIẾT tương xứng.
+- ${thoiLuong >= 3 ? 'Bài dài — cần nhiều hoạt động đa dạng, bài tập phong phú, nội dung mở rộng sâu.' : thoiLuong >= 2 ? 'Bài 2 tiết — nội dung vừa đủ chi tiết, có phần luyện tập kỹ.' : 'Bài 1 tiết — nội dung cô đọng, trọng tâm.'}
+- KHÔNG cần chú thích từng hoạt động kéo dài bao nhiêu phút.
+- Số trang in A4 tương ứng: khoảng ${Math.max(6, thoiLuong * 4)}-${Math.max(8, thoiLuong * 5)} trang.
+${noiDungChiTiet ? `\n📝 NỘI DUNG CHI TIẾT ĐƯỢC CUNG CẤP:\n${noiDungChiTiet}\nGiáo án PHẢI bám sát nội dung chi tiết trên.` : ''}`;
+      } else {
+        lessonHeader = `Viết giáo án ${subjectLabel} chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.`;
+      }
+
+      const prompt = `${lessonHeader}
 
 Tuân thủ CHÍNH XÁC cấu trúc chuẩn sau:
 ${LESSON_STRUCTURE_PROMPT}
@@ -161,7 +211,8 @@ Thông tin bổ sung:
 - Năm học: ${schoolInfo.year || '2025-2026'}
 - Ngày dạy: ${lesson.ngay_day || '[Ngày dạy]'}
 - Tuần: ${lesson.tuan || '[Tuần]'}
-${lesson.ghi_chu ? `\n⚠️ CHỦ ĐỀ BẮT BUỘC: ${lesson.ghi_chu}\nGiáo án PHẢI thuộc chủ đề này. Mọi hoạt động, bài tập, nội dung đều phải xoay quanh chủ đề trên.` : ''}
+${thoiLuongPrompt}
+${lesson.ghi_chu && !isSoanTheoBai ? `\n⚠️ CHỦ ĐỀ BẮT BUỘC: ${lesson.ghi_chu}\nGiáo án PHẢI thuộc chủ đề này. Mọi hoạt động, bài tập, nội dung đều phải xoay quanh chủ đề trên.` : ''}
 
 ⚠️ NỘI DUNG PHẢI PHÙ HỢP CẤP HỌC ${schoolInfo.level || ''} VÀ ĐỐI TƯỢNG ${schoolInfo.classLevel || ''}. Độ khó bài tập, ngôn ngữ, thời lượng phải tương xứng lứa tuổi học sinh.
 
@@ -169,7 +220,7 @@ YÊU CẦU BẮT BUỘC:
 - Mỗi hoạt động A/B/C/D có đủ 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện
 - Mục d luôn có 4 bước: Bước 1, Bước 2, Bước 3, Bước 4
 - Nội dung bài tập chi tiết, cụ thể, phù hợp NỘI DUNG TIẾT DẠY và ĐẶC THÙ MÔN ${subjectLabel.toUpperCase()}
-- Đủ 7-8 trang khi in A4
+${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
 - Phần Hướng dẫn về nhà: 5-7 gạch đầu dòng
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
@@ -188,4 +239,3 @@ ${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
     });
   }
 }
-
