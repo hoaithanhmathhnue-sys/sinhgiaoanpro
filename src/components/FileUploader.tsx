@@ -27,7 +27,7 @@ export const FileUploader: React.FC<FileUploaderProps> = ({ label, description, 
         type="file" 
         ref={inputRef} 
         className="hidden" 
-        accept=".docx,.pdf"
+        accept=".docx,.pdf,.png,.jpg,.jpeg,.webp"
         onChange={(e) => {
           const selected = e.target.files?.[0];
           if (selected) onFileSelect(selected);
