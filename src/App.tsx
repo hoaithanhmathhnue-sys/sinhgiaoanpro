@@ -14,7 +14,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  Github,
   ListChecks,
   SquareCheck,
   Square,
@@ -402,32 +401,34 @@ export default function App() {
       <Toaster position="top-center" richColors />
       
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-950/80 backdrop-blur-md border-b border-gray-100 dark:border-gray-800">
+      <header className="sticky top-0 z-40 bg-white/90 dark:bg-gray-950/90 backdrop-blur-xl border-b border-gray-200/60 dark:border-gray-800">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-600/20">
+            <div className="w-10 h-10 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-600/25">
               <Sparkles className="w-6 h-6 text-white" />
             </div>
-            <h1 className="text-lg font-black tracking-widest bg-gradient-to-r from-teal-600 to-emerald-600 bg-clip-text text-transparent hidden sm:block uppercase">
+            <h1 className="text-base font-black tracking-[0.2em] bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent hidden sm:block uppercase">
               {APP_NAME}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {!config.apiKey && (
-              <span className="text-xs font-bold text-red-500 animate-pulse hidden md:block">
-                ⚠️ Cần nhập API Key để sử dụng
+              <span className="text-xs font-bold text-red-500 animate-pulse hidden md:block mr-2">
+                ⚠️ Cần nhập API Key
               </span>
             )}
             <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
-              className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-500 dark:text-gray-400"
+              title={isDarkMode ? 'Chế độ sáng' : 'Chế độ tối'}
             >
               {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
             <button 
               onClick={() => setIsApiModalOpen(true)}
-              className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-500 dark:text-gray-400"
+              title="Cài đặt"
             >
               <Settings className="w-5 h-5" />
             </button>
@@ -435,19 +436,23 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-8 space-y-8">
+      <main className="max-w-5xl mx-auto px-4 py-10 space-y-10">
         {/* Hero */}
-        <section className="text-center space-y-4">
+        <section className="text-center space-y-5">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
           >
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 text-sm font-medium mb-4">
+              <Sparkles className="w-4 h-4" />
+              Hỗ trợ bởi Gemini AI
+            </div>
             <h2 className="text-4xl md:text-5xl font-black tracking-tight text-gray-900 dark:text-white leading-tight">
-              SOẠN GIÁO ÁN DỄ DÀNG <br />
-              <span className="text-teal-600">CHỈ VỚI 1 CLICK</span>
+              Soạn giáo án dễ dàng <br />
+              <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">chỉ với 1 click</span>
             </h2>
             <p className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4">
-              Tự động hóa quy trình soạn thảo giáo án TẤT CẢ CÁC MÔN chuẩn cấu trúc bằng sức mạnh của Gemini AI. 
+              Tự động hóa quy trình soạn thảo giáo án tất cả các môn chuẩn cấu trúc. 
               Tiết kiệm hàng giờ làm việc mỗi tuần.
             </p>
           </motion.div>
@@ -797,24 +802,21 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <footer className="border-t border-gray-100 dark:border-gray-800 mt-20 py-12 bg-white dark:bg-gray-950">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-6">
+      <footer className="border-t border-gray-200/60 dark:border-gray-800 mt-20 py-10 bg-white dark:bg-gray-950">
+        <div className="max-w-7xl mx-auto px-4 flex flex-col items-center gap-4 text-center">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-teal-600 rounded-lg flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-lg flex items-center justify-center">
+              <Sparkles className="w-4 h-4 text-white" />
             </div>
-            <span className="font-bold text-gray-900 dark:text-white">{APP_NAME}</span>
+            <span className="font-bold text-gray-900 dark:text-white tracking-wide">{APP_NAME}</span>
           </div>
           
           <p className="text-sm text-gray-500 dark:text-gray-400">
             © 2026 • Công cụ hỗ trợ giáo viên Việt Nam
           </p>
-
-          <div className="flex items-center gap-4">
-            <a href="#" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-              <Github className="w-5 h-5" />
-            </a>
-          </div>
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            Phát triển bởi thầy Trần Hoài Thanh
+          </p>
         </div>
       </footer>
 
