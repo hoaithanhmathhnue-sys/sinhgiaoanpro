@@ -125,6 +125,7 @@ export default function App() {
     if (newConfig.model !== undefined) localStorage.setItem('gemini_model', newConfig.model);
     if (newConfig.schoolLevel !== undefined) localStorage.setItem('school_level', newConfig.schoolLevel);
     if (newConfig.classLevel !== undefined) localStorage.setItem('class_level', newConfig.classLevel);
+    if (newConfig.subjectName !== undefined) localStorage.setItem('subject_name', newConfig.subjectName);
     if (newConfig.schoolName !== undefined) localStorage.setItem('school_name', newConfig.schoolName);
     if (newConfig.departmentName !== undefined) localStorage.setItem('department_name', newConfig.departmentName);
     if (newConfig.teacherName !== undefined) localStorage.setItem('teacher_name', newConfig.teacherName);
