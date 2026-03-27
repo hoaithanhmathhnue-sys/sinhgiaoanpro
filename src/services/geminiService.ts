@@ -226,6 +226,11 @@ ${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
 - TUYỆT ĐỐI KHÔNG dùng HTML tags (<p>, <b>, <font>, <br>, <table>, <tr>, <td>...). CHỈ dùng markdown thuần.
+- Các công thức toán học, vật lý, hóa học PHẢI viết bằng cú pháp LaTeX chuẩn:
+  + Công thức inline (trong dòng văn bản): dùng $...$ ví dụ: $\\frac{1}{2}mv^2$, $\\sqrt{x^2+y^2}$, $a^2 + b^2 = c^2$
+  + Công thức hiển thị riêng dòng: dùng $$...$$ ví dụ: $$F = ma$$, $$E = mc^2$$
+  + Dùng \\frac{}{} cho phân số, \\sqrt{} cho căn, ^{} cho mũ, _{} cho chỉ số, \\alpha \\beta \\pi cho ký hiệu Hy Lạp
+  + KHÔNG viết công thức dạng text thô (ví dụ: KHÔNG viết "x^2" mà phải viết "$x^{2}$")
 - Năng lực đặc thù phải PHÙ HỢP với môn ${subjectLabel} (KHÔNG dùng năng lực của môn khác)
 ${schoolInfo.enableAiCompetency ? `
 🤖 NĂNG LỰC AI & CNTT (BẮT BUỘC LỒNG GHÉP):
