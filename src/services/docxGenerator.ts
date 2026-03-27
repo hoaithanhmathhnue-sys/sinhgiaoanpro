@@ -13,8 +13,11 @@ import {
   ITableCellBorders,
   Header,
   TableLayoutType,
+  Math as DocxMath,
+  MathRun,
 } from 'docx';
 import { saveAs } from 'file-saver';
+import { createMathFromLatex } from './latexMathParser';
 
 const FONT = 'Times New Roman';
 const BODY_SIZE = 26; // 13pt in half-points
@@ -60,6 +63,42 @@ function parseInlineFormatting(text: string, baseSize: number = BODY_SIZE): Text
   }
 
   return runs;
+}
+
+/**
+ * Parse inline formatting WITH LaTeX math support.
+ * Detects $...$ inline math and converts to OMML Math objects.
+ * Returns mixed array of TextRun and DocxMath (both are valid ParagraphChild).
+ */
+function parseInlineFormattingWithMath(text: string, baseSize: number = BODY_SIZE): (TextRun | InstanceType<typeof DocxMath>)[] {
+  // Split text by inline math $...$ (not $$)
+  const parts = text.split(/((?<!\$)\$(?!\$)(?:[^$\\]|\\.)+\$(?!\$))/g);
+  const result: (TextRun | InstanceType<typeof DocxMath>)[] = [];
+
+  for (const part of parts) {
+    if (!part) continue;
+
+    // Check if this part is an inline math expression $...$
+    const mathMatch = part.match(/^\$([^$]+)\$$/);
+    if (mathMatch) {
+      // It's math — convert LaTeX to OMML
+      try {
+        result.push(createMathFromLatex(mathMatch[1]));
+      } catch {
+        // Fallback: render as plain text if parsing fails
+        result.push(new TextRun({ text: part, font: FONT, size: baseSize }));
+      }
+    } else {
+      // Regular text — apply markdown formatting
+      result.push(...parseInlineFormatting(part, baseSize));
+    }
+  }
+
+  if (result.length === 0) {
+    result.push(new TextRun({ text, font: FONT, size: baseSize }));
+  }
+
+  return result;
 }
 
 /**
@@ -176,6 +215,42 @@ function buildDocument(content: string): Document {
       continue;
     }
 
+    // Detect display math block: $$...$$
+    if (trimmed.startsWith('$$')) {
+      let mathContent = trimmed.slice(2);
+      // Single-line display math: $$formula$$
+      if (mathContent.endsWith('$$') && mathContent.length > 2) {
+        mathContent = mathContent.slice(0, -2);
+      } else {
+        // Multi-line display math — collect until closing $$
+        mathContent = mathContent.endsWith('$$') ? mathContent.slice(0, -2) : mathContent;
+        i++;
+        while (i < lines.length) {
+          const nextLine = lines[i].trim();
+          if (nextLine.endsWith('$$')) {
+            mathContent += ' ' + nextLine.slice(0, -2);
+            break;
+          }
+          mathContent += ' ' + nextLine;
+          i++;
+        }
+      }
+      try {
+        children.push(new Paragraph({
+          children: [createMathFromLatex(mathContent.trim())],
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 120, after: 120 },
+        }));
+      } catch {
+        children.push(new Paragraph({
+          children: [new TextRun({ text: mathContent, font: FONT, size: BODY_SIZE })],
+          spacing: { after: 80 },
+        }));
+      }
+      i++;
+      continue;
+    }
+
     // Detect markdown table block
     if (trimmed.startsWith('|')) {
       const tableLines: string[] = [];
@@ -190,7 +265,7 @@ function buildDocument(content: string): Document {
         // Not a real table, treat as text
         for (const tl of tableLines) {
           children.push(new Paragraph({
-            children: parseInlineFormatting(tl.trim()),
+            children: parseInlineFormattingWithMath(tl.trim()),
             spacing: { after: 60 },
           }));
         }
@@ -201,7 +276,9 @@ function buildDocument(content: string): Document {
     // Heading # (H1 - centered, bold, 14pt)
     if (trimmed.startsWith('# ') && !trimmed.startsWith('## ')) {
       children.push(new Paragraph({
-        children: [new TextRun({ text: trimmed.replace(/^# /, ''), bold: true, font: FONT, size: H1_SIZE })],
+        children: parseInlineFormattingWithMath(trimmed.replace(/^# /, ''), H1_SIZE).map(child =>
+          child instanceof TextRun ? new TextRun({ ...(child as any).root?.[1] || {}, text: (child as any).root?.[1]?.text || trimmed.replace(/^# /, ''), bold: true, font: FONT, size: H1_SIZE }) : child
+        ),
         alignment: AlignmentType.CENTER,
         spacing: { before: 200, after: 200 },
       }));
@@ -247,7 +324,7 @@ function buildDocument(content: string): Document {
       children.push(new Paragraph({
         children: [
           new TextRun({ text: '- ', font: FONT, size: BODY_SIZE }),
-          ...parseInlineFormatting(bulletText),
+          ...parseInlineFormattingWithMath(bulletText),
         ],
         spacing: { after: 60 },
         indent: { left: 360 },
@@ -262,7 +339,7 @@ function buildDocument(content: string): Document {
       children.push(new Paragraph({
         children: [
           new TextRun({ text: '+ ', font: FONT, size: BODY_SIZE }),
-          ...parseInlineFormatting(bulletText),
+          ...parseInlineFormattingWithMath(bulletText),
         ],
         spacing: { after: 60 },
         indent: { left: 720 },
@@ -274,7 +351,7 @@ function buildDocument(content: string): Document {
     // Numbered list (1. item, 2. item, etc.) — keep the number prefix in text
     if (/^\d+\.\s/.test(trimmed)) {
       children.push(new Paragraph({
-        children: parseInlineFormatting(trimmed),
+        children: parseInlineFormattingWithMath(trimmed),
         spacing: { after: 60 },
         indent: { left: 360 },
       }));
@@ -284,7 +361,7 @@ function buildDocument(content: string): Document {
 
     // Default: regular paragraph with inline formatting
     children.push(new Paragraph({
-      children: parseInlineFormatting(trimmed),
+      children: parseInlineFormattingWithMath(trimmed),
       spacing: { after: 80 },
     }));
     i++;
