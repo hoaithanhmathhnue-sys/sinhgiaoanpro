@@ -50,7 +50,8 @@ export default function App() {
     schoolName: localStorage.getItem('school_name') || '',
     departmentName: localStorage.getItem('department_name') || '',
     teacherName: localStorage.getItem('teacher_name') || '',
-    schoolYear: localStorage.getItem('school_year') || '2025-2026'
+    schoolYear: localStorage.getItem('school_year') || '2025-2026',
+    enableAiCompetency: localStorage.getItem('enable_ai_competency') !== 'false'
   });
 
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -59,6 +60,7 @@ export default function App() {
   const [sampleFile, setSampleFile] = useState<File | null>(null);
   const [scheduleFile, setScheduleFile] = useState<File | null>(null);
   const [refFiles, setRefFiles] = useState<File[]>([]);
+  const [textbookFile, setTextbookFile] = useState<File | null>(null);
 
   const [steps, setSteps] = useState<GenerationStep[]>([
     { id: 'analyze-sample', label: 'Phân tích cấu trúc mẫu', status: 'idle' },
@@ -130,6 +132,7 @@ export default function App() {
     if (newConfig.departmentName !== undefined) localStorage.setItem('department_name', newConfig.departmentName);
     if (newConfig.teacherName !== undefined) localStorage.setItem('teacher_name', newConfig.teacherName);
     if (newConfig.schoolYear !== undefined) localStorage.setItem('school_year', newConfig.schoolYear);
+    if (newConfig.enableAiCompetency !== undefined) localStorage.setItem('enable_ai_competency', String(newConfig.enableAiCompetency));
     // Auto-clear classLevel if schoolLevel changes and class is not in new level
     if (newConfig.schoolLevel !== undefined && newConfig.schoolLevel !== config.schoolLevel) {
       const validClasses = CLASS_OPTIONS[newConfig.schoolLevel] || [];
@@ -300,6 +303,11 @@ export default function App() {
         refText = refParts.join('\n\n---\n\n');
       }
 
+      let textbookText = "";
+      if (textbookFile) {
+        textbookText = await parseFile(textbookFile);
+      }
+
       for (let i = 0; i < initialLessons.length; i++) {
         setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, status: 'generating' } : l));
 
@@ -314,9 +322,11 @@ export default function App() {
               year: config.schoolYear,
               level: config.schoolLevel,
               classLevel: config.classLevel,
-              subjectName: config.subjectName
+              subjectName: config.subjectName,
+              enableAiCompetency: config.enableAiCompetency
             },
             refText,
+            textbookText,
             buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
             buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText)
           );
@@ -372,6 +382,11 @@ export default function App() {
         refText = refParts.join('\n\n---\n\n');
       }
 
+      let textbookText = "";
+      if (textbookFile) {
+        textbookText = await parseFile(textbookFile);
+      }
+
       const content = await gemini.generateLesson(
         lesson.info,
         sampleStructure,
@@ -382,9 +397,11 @@ export default function App() {
           year: config.schoolYear,
           level: config.schoolLevel,
           classLevel: config.classLevel,
-          subjectName: config.subjectName
+          subjectName: config.subjectName,
+          enableAiCompetency: config.enableAiCompetency
         },
         refText,
+        textbookText,
         buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
         buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText)
       );
@@ -486,15 +503,25 @@ export default function App() {
                   onFileSelect={setScheduleFile}
                 />
               </div>
-              <FileUploader 
-                label="Tài liệu tham khảo (.docx, .pdf)"
-                description="Bổ sung kiến thức chuyên môn — có thể tải nhiều file (tùy chọn)"
-                file={null}
-                onFileSelect={() => {}}
-                multiple
-                files={refFiles}
-                onFilesSelect={setRefFiles}
-              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <FileUploader 
+                  label="Bài học trong SGK (.docx, .pdf)"
+                  description="Chỉ tải phần bài cần soạn — giáo án sẽ bám sát nội dung SGK"
+                  file={textbookFile}
+                  onFileSelect={setTextbookFile}
+                />
+                <div className="flex items-end">
+                  <FileUploader 
+                    label="Tài liệu tham khảo (.docx, .pdf)"
+                    description="Bổ sung kiến thức — có thể tải nhiều file (tùy chọn)"
+                    file={null}
+                    onFileSelect={() => {}}
+                    multiple
+                    files={refFiles}
+                    onFilesSelect={setRefFiles}
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Step 2: Config + Khai báo bài học */}
@@ -593,6 +620,25 @@ export default function App() {
                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 outline-none focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
+              </div>
+
+              {/* Toggle năng lực AI */}
+              <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực AI vào giáo án</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp năng lực ứng dụng CNTT & AI vào các hoạt động dạy học</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveConfig({ enableAiCompetency: !config.enableAiCompetency })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    config.enableAiCompetency ? 'bg-teal-600' : 'bg-gray-300 dark:bg-gray-600'
+                  }`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    config.enableAiCompetency ? 'translate-x-6' : 'translate-x-1'
+                  }`} />
+                </button>
               </div>
 
 
