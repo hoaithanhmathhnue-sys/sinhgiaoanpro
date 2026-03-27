@@ -31,7 +31,7 @@ import { TeachingMethodSelector } from './components/TeachingMethodSelector';
 import { ManualLessonInput, ManualLessonEntry } from './components/ManualLessonInput';
 
 import { GeminiService } from './services/geminiService';
-import { parseFile } from './services/fileParser';
+import { parseFileAdvanced, parseFile } from './services/fileParser';
 import { downloadAllAsZip } from './services/zipService';
 
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
@@ -91,13 +91,14 @@ export default function App() {
   const [manualEntries, setManualEntries] = useState<ManualLessonEntry[]>(() => {
     try {
       const raw = JSON.parse(localStorage.getItem('manual_entries') || '[]');
-      // Migrate old entries that don't have loai/tenBai fields
+      // Migrate old entries that don't have loai/tenBai/thoiLuong fields
       return raw.map((e: any) => ({
         loai: e.loai || 'tiet',
         tiet: e.tiet || '',
         tenBai: e.tenBai || '',
         noiDung: e.noiDung || '',
         chuDe: e.chuDe || '',
+        thoiLuong: e.thoiLuong || '2',
       }));
     } catch { return []; }
   });
@@ -169,7 +170,7 @@ export default function App() {
       setIsApiModalOpen(true);
       return;
     }
-    const hasManualEntries = manualEntries.some(e => e.tiet.trim());
+    const hasManualEntries = manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim());
     if (!sampleFile) {
       toast.error("Vui lòng tải lên giáo án mẫu!");
       return;
@@ -195,8 +196,10 @@ export default function App() {
     try {
       // Step 1: Analyze Sample
       updateStep('analyze-sample', 'processing');
-      const sampleText = await parseFile(sampleFile);
-      const structure = await gemini.analyzeSample(sampleText);
+      const sampleResult = await parseFileAdvanced(sampleFile);
+      const sampleText = sampleResult.type === 'text' ? (sampleResult.text || '') : '';
+      const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
+      const structure = await gemini.analyzeSample(sampleText, sampleImageData);
       setSampleStructure(structure);
       updateStep('analyze-sample', 'completed');
 
@@ -207,16 +210,16 @@ export default function App() {
         updateStep('extract-schedule', 'processing');
         schedule = validManualEntries.map((entry) => {
           if (entry.loai === 'bai') {
-            // Loại "bài" — soạn trọn bài, không chia tiết
+            // Loại "bài" — soạn trọn bài theo thời lượng
+            const thoiLuong = parseInt(entry.thoiLuong) || 2;
             return [{
               tiet: 0,
               tuan: 0,
               ngay_day: '',
               noi_dung: entry.tenBai.trim() || entry.noiDung.trim() || 'Bài học',
               ghi_chu: [
-                entry.chuDe?.trim() ? `Chủ đề: ${entry.chuDe}` : '',
-                entry.noiDung?.trim() ? `Nội dung: ${entry.noiDung}` : '',
-                'SOẠN TRỌN BÀI (không chia tiết)',
+                entry.noiDung?.trim() ? `Nội dung chi tiết: ${entry.noiDung}` : '',
+                `SOẠN THEO BÀI | THỜI LƯỢNG: ${thoiLuong} tiết`,
               ].filter(Boolean).join(' | '),
             }];
           } else {
@@ -238,8 +241,10 @@ export default function App() {
         if (!scheduleFile) {
           throw new Error("Chưa có file kế hoạch và chưa khai báo tiết học thủ công.");
         }
-        const scheduleText = await parseFile(scheduleFile);
-        schedule = await gemini.extractSchedule(scheduleText);
+        const schedResult = await parseFileAdvanced(scheduleFile);
+        const schedText = schedResult.type === 'text' ? (schedResult.text || '') : '';
+        const schedImageData = schedResult.type === 'image' ? schedResult.imageData : undefined;
+        schedule = await gemini.extractSchedule(schedText, schedImageData);
       }
       
       if (schedule.length === 0) {
@@ -660,7 +665,7 @@ export default function App() {
 
               <button 
                 onClick={startGeneration}
-                disabled={isGenerating || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.tiet.trim()))}
+                disabled={isGenerating || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
                 className="w-full mt-8 py-4 rounded-2xl bg-teal-600 text-white font-bold shadow-xl shadow-teal-600/30 hover:bg-teal-700 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"
               >
                 {isGenerating ? (
