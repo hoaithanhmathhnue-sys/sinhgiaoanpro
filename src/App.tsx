@@ -24,7 +24,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 
 import { ApiKeyModal } from './components/ApiKeyModal';
-import { ModelSelector } from './components/ModelSelector';
+
 import { FileUploader } from './components/FileUploader';
 import { LessonItem } from './components/LessonItem';
 import { TeachingMethodSelector } from './components/TeachingMethodSelector';
@@ -404,7 +404,7 @@ export default function App() {
             <div className="w-10 h-10 bg-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-600/20">
               <Sparkles className="w-6 h-6 text-white" />
             </div>
-            <h1 className="text-xl font-black tracking-tight bg-gradient-to-r from-teal-600 to-emerald-600 bg-clip-text text-transparent hidden sm:block">
+            <h1 className="text-lg font-black tracking-widest bg-gradient-to-r from-teal-600 to-emerald-600 bg-clip-text text-transparent hidden sm:block uppercase">
               {APP_NAME}
             </h1>
           </div>
@@ -582,13 +582,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <label className="text-sm font-medium text-gray-500">Chọn Model AI</label>
-                <ModelSelector 
-                  selectedModel={config.model}
-                  onSelect={(id) => saveConfig({ model: id })}
-                />
-              </div>
+
 
               {/* Manual Lesson Input — ngay trong mục thông tin */}
               <ManualLessonInput
@@ -822,6 +816,8 @@ export default function App() {
         onClose={() => setIsApiModalOpen(false)}
         onSave={(key) => saveConfig({ apiKey: key })}
         initialKey={config.apiKey}
+        selectedModel={config.model}
+        onModelSelect={(id) => saveConfig({ model: id })}
       />
     </div>
   );
