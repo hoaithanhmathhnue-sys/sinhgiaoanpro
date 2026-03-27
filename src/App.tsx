@@ -59,7 +59,7 @@ export default function App() {
   
   const [sampleFile, setSampleFile] = useState<File | null>(null);
   const [scheduleFile, setScheduleFile] = useState<File | null>(null);
-  const [refFile, setRefFile] = useState<File | null>(null);
+  const [refFiles, setRefFiles] = useState<File[]>([]);
 
   const [steps, setSteps] = useState<GenerationStep[]>([
     { id: 'analyze-sample', label: 'Phân tích cấu trúc mẫu', status: 'idle' },
@@ -295,8 +295,9 @@ export default function App() {
       updateStep('generate-content', 'processing');
 
       let refText = "";
-      if (refFile) {
-        refText = await parseFile(refFile);
+      if (refFiles.length > 0) {
+        const refParts = await Promise.all(refFiles.map(f => parseFile(f)));
+        refText = refParts.join('\n\n---\n\n');
       }
 
       for (let i = 0; i < initialLessons.length; i++) {
@@ -366,7 +367,10 @@ export default function App() {
     
     try {
       let refText = "";
-      if (refFile) refText = await parseFile(refFile);
+      if (refFiles.length > 0) {
+        const refParts = await Promise.all(refFiles.map(f => parseFile(f)));
+        refText = refParts.join('\n\n---\n\n');
+      }
 
       const content = await gemini.generateLesson(
         lesson.info,
@@ -463,24 +467,27 @@ export default function App() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FileUploader 
-                  label="Giáo án mẫu (.docx)"
+                  label="Giáo án mẫu (.docx, .pdf)"
                   description="Để AI học cấu trúc giáo án của bạn"
                   file={sampleFile}
                   onFileSelect={setSampleFile}
                   required
                 />
                 <FileUploader 
-                  label="Kế hoạch dạy (.docx)"
+                  label="Kế hoạch dạy (.docx, .pdf)"
                   description="Đối chiếu tiết học, nội dung (tùy chọn nếu đã khai báo thủ công)"
                   file={scheduleFile}
                   onFileSelect={setScheduleFile}
                 />
               </div>
               <FileUploader 
-                label="Tài liệu tham khảo (.docx)"
-                description="Bổ sung kiến thức chuyên môn (tùy chọn)"
-                file={refFile}
-                onFileSelect={setRefFile}
+                label="Tài liệu tham khảo (.docx, .pdf)"
+                description="Bổ sung kiến thức chuyên môn — có thể tải nhiều file (tùy chọn)"
+                file={null}
+                onFileSelect={() => {}}
+                multiple
+                files={refFiles}
+                onFilesSelect={setRefFiles}
               />
             </div>
 
@@ -800,7 +807,7 @@ export default function App() {
           </div>
           
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            © 2026 • Công cụ hỗ trợ giáo viên THPT Việt Nam
+            © 2026 • Công cụ hỗ trợ giáo viên Việt Nam
           </p>
 
           <div className="flex items-center gap-4">
