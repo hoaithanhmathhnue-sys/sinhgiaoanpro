@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark *));
+
 @theme {
   --font-heading: 'Be Vietnam Pro', sans-serif;
   --font-body: 'Inter', sans-serif;
+  --color-primary: #0d9488;
+  --color-primary-light: #14b8a6;
+  --color-primary-dark: #0f766e;
+  --color-accent: #f97316;
 }
 
 html {
