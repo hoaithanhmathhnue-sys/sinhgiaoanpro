@@ -497,7 +497,7 @@ export default function App() {
                   required
                 />
                 <FileUploader 
-                  label="Kế hoạch dạy (.docx, .pdf)"
+                  label="Phân phối chương trình (.docx, .pdf)"
                   description="Đối chiếu tiết học, nội dung (tùy chọn nếu đã khai báo thủ công)"
                   file={scheduleFile}
                   onFileSelect={setScheduleFile}
