@@ -224,6 +224,7 @@ ${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
 - Phần Hướng dẫn về nhà: 5-7 gạch đầu dòng
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
+- TUYỆT ĐỐI KHÔNG dùng HTML tags (<p>, <b>, <font>, <br>, <table>, <tr>, <td>...). CHỈ dùng markdown thuần.
 - Năng lực đặc thù phải PHÙ HỢP với môn ${subjectLabel} (KHÔNG dùng năng lực của môn khác)
 ${teachingMethodsPrompt || ''}
 ${competenciesPrompt || ''}

@@ -63,6 +63,31 @@ function parseInlineFormatting(text: string, baseSize: number = BODY_SIZE): Text
 }
 
 /**
+ * Strip HTML tags from AI output — converts common HTML to markdown equivalents
+ */
+function stripHtml(content: string): string {
+  return content
+    // Convert HTML bold to markdown bold
+    .replace(/<b>([^<]*)<\/b>/gi, '**$1**')
+    .replace(/<strong>([^<]*)<\/strong>/gi, '**$1**')
+    // Convert HTML italic to markdown italic
+    .replace(/<i>([^<]*)<\/i>/gi, '*$1*')
+    .replace(/<em>([^<]*)<\/em>/gi, '*$1*')
+    // Convert <br> / <br/> to newline
+    .replace(/<br\s*\/?>/gi, '\n')
+    // Strip remaining HTML tags (font, p, div, span, etc.)
+    .replace(/<[^>]+>/g, '')  
+    // Clean up HTML entities
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    // Clean up excessive whitespace
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+/**
  * Parse a markdown table string into a docx Table
  * Fixed: wider columns, proper layout for landscape-style content
  */
@@ -136,7 +161,8 @@ function parseMarkdownTable(tableLines: string[]): Table {
  * Fixed: proper bullet handling, header formatting, table widths
  */
 function buildDocument(content: string): Document {
-  const lines = content.split('\n');
+  const cleanedContent = stripHtml(content);
+  const lines = cleanedContent.split('\n');
   const children: (Paragraph | Table)[] = [];
   let i = 0;
 
