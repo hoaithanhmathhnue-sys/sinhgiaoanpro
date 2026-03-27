@@ -36,7 +36,7 @@ import { downloadAllAsZip } from './services/zipService';
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
 import { DEFAULT_MODEL, APP_NAME } from './utils/constants';
 import { cn } from './lib/utils';
-import { buildTeachingMethodsPrompt } from './data/teachingMethodsDB';
+import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
 
 export default function App() {
@@ -71,6 +71,7 @@ export default function App() {
   const [lessons, setLessons] = useState<GeneratedLesson[]>([]);
   const [sampleStructure, setSampleStructure] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSuggesting, setIsSuggesting] = useState(false);
 
   // Lesson selection state
   const [extractedLessons, setExtractedLessons] = useState<LessonInfo[]>([]);
@@ -668,6 +669,57 @@ export default function App() {
                 onActivitiesChange={handleActivitiesChange}
                 subjectName={config.subjectName}
               />
+
+              {/* Nút Gợi ý AI */}
+              <button
+                onClick={async () => {
+                  if (!config.apiKey) { setIsApiModalOpen(true); return; }
+                  setIsSuggesting(true);
+                  try {
+                    const gemini = new GeminiService(config.apiKey, config.model);
+                    // Thu thập nội dung đã phân tích
+                    let contentContext = '';
+                    if (sampleStructure) contentContext += 'Cấu trúc giáo án mẫu:\n' + sampleStructure.slice(0, 1500) + '\n\n';
+                    if (manualEntries.length > 0) {
+                      contentContext += 'Nội dung bài học:\n';
+                      manualEntries.forEach(e => {
+                        if (e.loai === 'bai') contentContext += `- Bài: ${e.tenBai}, Nội dung: ${e.noiDung}\n`;
+                        else contentContext += `- Tiết ${e.tiet}: ${e.noiDung}\n`;
+                      });
+                    }
+                    if (textbookFile) {
+                      const tbText = await parseFile(textbookFile);
+                      contentContext += '\nNội dung SGK:\n' + tbText.slice(0, 2000);
+                    }
+
+                    const subjectActivities = getSubjectActivities(config.subjectName);
+                    const result = await gemini.suggestMethods(
+                      config.subjectName,
+                      contentContext,
+                      TEACHING_METHODS.map(m => ({ id: m.id, name: m.name })),
+                      TEACHING_TECHNIQUES.map(t => ({ id: t.id, name: t.name, group: t.groupLabel })),
+                      subjectActivities
+                    );
+
+                    handleMethodsChange(result.methodIds);
+                    handleTechniquesChange(result.techniqueIds);
+                    handleActivitiesChange(result.activities);
+                    toast.success(`AI đã gợi ý ${result.methodIds.length} phương pháp, ${result.techniqueIds.length} kĩ thuật, ${result.activities.length} hoạt động`);
+                  } catch (err: any) {
+                    toast.error('Lỗi khi gợi ý: ' + (err.message || 'Không xác định'));
+                  } finally {
+                    setIsSuggesting(false);
+                  }
+                }}
+                disabled={isSuggesting}
+                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 text-white font-semibold hover:from-violet-600 hover:to-purple-700 disabled:opacity-60 transition-all shadow-sm"
+              >
+                {isSuggesting ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Đang phân tích.....</>
+                ) : (
+                  <><Sparkles className="w-4 h-4" /> Gợi ý cho giáo án</>
+                )}
+              </button>
             </div>
           </div>
 
