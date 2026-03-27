@@ -1,4 +1,4 @@
-export const APP_NAME = "Trợ Lý Tạo Giáo Án AI";
+export const APP_NAME = "TRỢ LÝ TẠO GIÁO ÁN";
 
 export const MODELS = [
   { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Cân bằng, nhanh chóng' },
