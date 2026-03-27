@@ -257,4 +257,59 @@ ${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
       return response.text || "";
     });
   }
+
+  /**
+   * Suggest teaching methods, techniques, and activities based on content
+   */
+  async suggestMethods(
+    subjectName: string,
+    lessonContent: string,
+    availableMethods: { id: string; name: string }[],
+    availableTechniques: { id: string; name: string; group: string }[],
+    availableActivities: string[]
+  ): Promise<{ methodIds: string[]; techniqueIds: string[]; activities: string[] }> {
+    const resultText = await this.callWithFallback(async (model) => {
+      const prompt = `Bạn là chuyên gia giáo dục Việt Nam. Dựa trên thông tin bên dưới, hãy GỢI Ý các phương pháp dạy học, kĩ thuật dạy học, và hoạt động đặc thù PHÙ HỢP NHẤT.
+
+MÔN HỌC: ${subjectName || 'Chưa xác định'}
+
+NỘI DUNG BÀI HỌC ĐÃ PHÂN TÍCH:
+${lessonContent || '(Chưa có nội dung)'}
+
+DANH SÁCH PHƯƠNG PHÁP CÓ SẴN (chọn 3-5 cái phù hợp nhất):
+${availableMethods.map(m => `- id: "${m.id}" → ${m.name}`).join('\n')}
+
+DANH SÁCH KĨ THUẬT DẠY HỌC (chọn 4-6 cái phù hợp nhất, cần đa dạng nhóm):
+${availableTechniques.map(t => `- id: "${t.id}" (${t.group}) → ${t.name}`).join('\n')}
+
+DANH SÁCH HOẠT ĐỘNG ĐẶC THÙ MÔN HỌC (chọn 3-5 cái phù hợp nhất):
+${availableActivities.map(a => `- "${a}"`).join('\n')}
+
+Trả về JSON đúng format:
+{"methodIds": ["id1", "id2", ...], "techniqueIds": ["id1", "id2", ...], "activities": ["act1", "act2", ...]}
+
+Chỉ trả về JSON, không kèm giải thích.`;
+
+      const response = await this.genAI.models.generateContent({
+        model,
+        contents: [{ parts: [{ text: prompt }] }],
+        config: { responseMimeType: "application/json" }
+      });
+
+      return response.text || "{}";
+    });
+
+    try {
+      const cleaned = this.stripCodeFences(resultText);
+      const parsed = JSON.parse(cleaned);
+      return {
+        methodIds: Array.isArray(parsed.methodIds) ? parsed.methodIds : [],
+        techniqueIds: Array.isArray(parsed.techniqueIds) ? parsed.techniqueIds : [],
+        activities: Array.isArray(parsed.activities) ? parsed.activities : [],
+      };
+    } catch (e) {
+      console.error("Failed to parse suggestMethods JSON:", e, "Raw:", resultText);
+      return { methodIds: [], techniqueIds: [], activities: [] };
+    }
+  }
 }
