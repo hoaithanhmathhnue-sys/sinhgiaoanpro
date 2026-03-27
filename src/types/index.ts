@@ -16,6 +16,7 @@ export interface AppConfig {
   departmentName: string;
   teacherName: string;
   schoolYear: string;
+  enableAiCompetency: boolean;
 }
 
 export interface GenerationStep {
