@@ -60,7 +60,7 @@ export const ManualLessonInput: React.FC<ManualLessonInputProps> = ({
       >
         <div className="flex items-center gap-2">
           <PenLine className="w-4 h-4 text-violet-500" />
-          <span className="font-semibold text-sm">Khai báo bài học / tiết học</span>
+          <span className="font-black text-base" style={{ color: '#e53e3e', textShadow: '1px 1px 0 #feb2b2, 2px 2px 0 #fc8181, 3px 3px 6px rgba(229,62,62,0.3)' }}>Khai báo bài học / tiết học</span>
           {validCount > 0 && (
             <span className="px-1.5 py-0.5 bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 rounded text-xs font-bold">
               {validCount} mục
