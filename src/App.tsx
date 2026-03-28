@@ -426,9 +426,14 @@ export default function App() {
             <div className="w-10 h-10 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-600/25">
               <Sparkles className="w-6 h-6 text-white" />
             </div>
-            <h1 className="text-base font-black tracking-[0.2em] bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent hidden sm:block uppercase">
-              {APP_NAME}
-            </h1>
+            <div className="hidden sm:block">
+              <h1 className="text-base font-black tracking-[0.2em] bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent uppercase">
+                {APP_NAME}
+              </h1>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400 font-medium -mt-0.5">
+                Phát triển bởi thầy Trần Hoài Thanh - Zalo: 0348296773
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -471,10 +476,11 @@ export default function App() {
               <br />
               <span className="rainbow-text-animated rainbow-glow text-5xl md:text-6xl" data-text="chỉ với 1 click">chỉ với 1 click</span>
             </h2>
-            <p className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4">
-              Tự động hóa quy trình soạn thảo giáo án tất cả các môn chuẩn cấu trúc. 
-              Tiết kiệm hàng giờ làm việc mỗi tuần.
-            </p>
+            <div className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4 space-y-2">
+              <p>Tự động hóa quy trình soạn thảo giáo án tất cả các môn chuẩn cấu trúc.</p>
+              <p>Tiết kiệm hàng giờ làm việc mỗi tuần.</p>
+              <p>Truy cập webapp: <a href="https://giaovienai.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-teal-600 dark:text-teal-400 font-semibold underline underline-offset-2 hover:text-teal-700 dark:hover:text-teal-300 transition-colors">giaovienai.vercel.app</a> để cập nhật các tool AI mới nhất dành cho giáo viên</p>
+            </div>
           </motion.div>
         </section>
 
