@@ -462,13 +462,13 @@ export default function App() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 text-sm font-medium mb-4">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-teal-50 to-emerald-50 dark:from-teal-900/30 dark:to-emerald-900/30 text-teal-700 dark:text-teal-300 text-sm font-semibold mb-4 shadow-sm">
               <Sparkles className="w-4 h-4" />
               Hỗ trợ bởi Gemini AI
             </div>
             <h2 className="text-4xl md:text-5xl font-black tracking-tight text-gray-900 dark:text-white leading-tight">
               Soạn giáo án dễ dàng <br />
-              <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">chỉ với 1 click</span>
+              <span className="title-3d text-5xl md:text-6xl hero-3d-text" style={{WebkitTextFillColor: 'unset', background: 'unset', WebkitBackgroundClip: 'unset', backgroundClip: 'unset', color: '#0d9488'}}>chỉ với 1 click</span>
             </h2>
             <p className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4">
               Tự động hóa quy trình soạn thảo giáo án tất cả các môn chuẩn cấu trúc. 
@@ -478,15 +478,20 @@ export default function App() {
         </section>
 
         {/* Configuration Section */}
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-8">
+        <section className="space-y-8">
+          <div className="space-y-8">
             {/* Step 1: Upload */}
-            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
+              className="card-3d space-y-6"
+            >
               <div className="flex items-center gap-3 mb-2">
-                <div className="w-8 h-8 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center text-orange-600">
+                <div className="badge-3d badge-3d-orange">
                   <FileText className="w-5 h-5" />
                 </div>
-                <h3 className="text-xl font-bold">1. Tải lên tài liệu</h3>
+                <h3 className="text-xl title-3d-orange">1. Tải lên tài liệu</h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -523,15 +528,20 @@ export default function App() {
                   />
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* Step 2: Config + Khai báo bài học */}
-            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+              className="card-3d space-y-6"
+            >
               <div className="flex items-center gap-3 mb-2">
-                <div className="w-8 h-8 bg-pink-100 dark:bg-pink-900/30 rounded-lg flex items-center justify-center text-pink-600">
+                <div className="badge-3d badge-3d-pink">
                   <Settings className="w-5 h-5" />
                 </div>
-                <h3 className="text-xl font-bold">2. Thông tin & Khai báo bài học</h3>
+                <h3 className="text-xl title-3d-pink">2. Thông tin & Khai báo bài học</h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -649,15 +659,20 @@ export default function App() {
                 entries={manualEntries}
                 onChange={handleManualEntriesChange}
               />
-            </div>
+            </motion.div>
 
             {/* Step 3: Phương pháp & Kĩ thuật dạy học */}
-            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 space-y-6">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+              className="card-3d space-y-6"
+            >
               <div className="flex items-center gap-3 mb-2">
-                <div className="w-8 h-8 bg-violet-100 dark:bg-violet-900/30 rounded-lg flex items-center justify-center text-violet-600">
+                <div className="badge-3d badge-3d-violet">
                   <BookOpen className="w-5 h-5" />
                 </div>
-                <h3 className="text-xl font-bold">3. Phương pháp & Kĩ thuật dạy học</h3>
+                <h3 className="text-xl title-3d-violet">3. Phương pháp & Kĩ thuật dạy học</h3>
               </div>
 
               <TeachingMethodSelector
@@ -720,35 +735,43 @@ export default function App() {
                   <><Sparkles className="w-4 h-4" /> Gợi ý cho giáo án</>
                 )}
               </button>
-            </div>
-          </div>
+            </motion.div>
 
-          {/* Sidebar: Progress & Actions */}
-          <div className="space-y-6">
-            <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 sticky top-24">
-              <h3 className="text-lg font-bold mb-6">Trạng thái xử lý</h3>
+            {/* Trạng thái xử lý — ngay dưới mục 3 */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.4 }}
+              className="card-3d space-y-6"
+            >
+              <div className="flex items-center gap-3 mb-2">
+                <div className="badge-3d badge-3d-teal">
+                  <ListChecks className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl title-3d-teal">Trạng thái xử lý</h3>
+              </div>
               
-              <div className="space-y-6">
+              <div className="space-y-5">
                 {steps.map((step, idx) => (
                   <div key={step.id} className="flex gap-4">
                     <div className="flex flex-col items-center">
                       <div className={cn(
-                        "w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 transition-colors",
-                        step.status === 'completed' ? "bg-teal-600 border-teal-600 text-white" :
-                        step.status === 'processing' ? "bg-teal-100 border-teal-600 text-teal-600 animate-pulse" :
-                        step.status === 'error' ? "bg-red-100 border-red-500 text-red-500" :
-                        "bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400"
+                        "step-circle-3d",
+                        step.status === 'completed' ? "completed" :
+                        step.status === 'processing' ? "processing" :
+                        step.status === 'error' ? "error" :
+                        "idle"
                       )}>
-                        {step.status === 'completed' ? <CheckCircle2 className="w-3 h-3" /> : idx + 1}
+                        {step.status === 'completed' ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}
                       </div>
                       {idx < steps.length - 1 && (
                         <div className={cn(
-                          "w-0.5 h-full min-h-[20px] my-1 transition-colors",
-                          step.status === 'completed' ? "bg-teal-600" : "bg-gray-100 dark:bg-gray-800"
+                          "step-connector-3d",
+                          step.status === 'completed' ? "completed" : "idle"
                         )} />
                       )}
                     </div>
-                    <div className="flex-1">
+                    <div className="flex-1 pt-1">
                       <p className={cn(
                         "text-sm font-bold transition-colors",
                         step.status === 'completed' ? "text-teal-600" :
@@ -758,10 +781,16 @@ export default function App() {
                         {step.label}
                       </p>
                       {step.status === 'processing' && (
-                        <p className="text-[10px] text-teal-500 mt-1">Đang xử lý...</p>
+                        <p className="text-xs text-teal-500 mt-1 flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Đang xử lý...
+                        </p>
                       )}
                       {step.status === 'error' && (
-                        <p className="text-[10px] text-red-500 mt-1">{step.error}</p>
+                        <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" />
+                          {step.error}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -771,7 +800,7 @@ export default function App() {
               <button 
                 onClick={startGeneration}
                 disabled={isGenerating || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
-                className="w-full mt-8 py-4 rounded-2xl bg-teal-600 text-white font-bold shadow-xl shadow-teal-600/30 hover:bg-teal-700 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"
+                className="btn-3d btn-3d-teal w-full mt-4"
               >
                 {isGenerating ? (
                   <>
@@ -781,11 +810,11 @@ export default function App() {
                 ) : (
                   <>
                     <Sparkles className="w-5 h-5" />
-                    Bắt đầu tạo giáo án
+                    Phân tích cấu trúc giáo án
                   </>
                 )}
               </button>
-            </div>
+            </motion.div>
           </div>
         </section>
 
