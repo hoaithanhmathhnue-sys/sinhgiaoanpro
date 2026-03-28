@@ -466,9 +466,10 @@ export default function App() {
               <Sparkles className="w-4 h-4" />
               Hỗ trợ bởi Gemini AI
             </div>
-            <h2 className="text-4xl md:text-5xl font-black tracking-tight text-gray-900 dark:text-white leading-tight">
-              Soạn giáo án dễ dàng <br />
-              <span className="title-3d text-5xl md:text-6xl hero-3d-text" style={{WebkitTextFillColor: 'unset', background: 'unset', WebkitBackgroundClip: 'unset', backgroundClip: 'unset', color: '#0d9488'}}>chỉ với 1 click</span>
+            <h2 className="text-4xl md:text-5xl font-black tracking-tight leading-tight">
+              <span className="rainbow-text-animated rainbow-glow text-4xl md:text-5xl" data-text="Soạn giáo án dễ dàng">Soạn giáo án dễ dàng</span>
+              <br />
+              <span className="rainbow-text-animated rainbow-glow text-5xl md:text-6xl" data-text="chỉ với 1 click">chỉ với 1 click</span>
             </h2>
             <p className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4">
               Tự động hóa quy trình soạn thảo giáo án tất cả các môn chuẩn cấu trúc. 
@@ -799,7 +800,7 @@ export default function App() {
 
               <button 
                 onClick={startGeneration}
-                disabled={isGenerating || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
+                disabled={isGenerating || showLessonSelector || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
                 className="btn-3d btn-3d-teal w-full mt-4"
               >
                 {isGenerating ? (
