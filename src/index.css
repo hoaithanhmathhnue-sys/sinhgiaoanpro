@@ -268,6 +268,50 @@ h1, h2, h3, h4, h5, h6,
     0 4px 6px rgba(0,0,0,0.15);
 }
 
+/* ─── Rainbow Animated Text (7 sắc cầu vồng) ─── */
+.rainbow-text-animated {
+  font-weight: 900;
+  background: linear-gradient(
+    270deg,
+    #ff0000, #ff8c00, #ffd700, #00c853, #2196f3, #6a1b9a, #e91e63,
+    #ff0000, #ff8c00, #ffd700, #00c853, #2196f3, #6a1b9a, #e91e63
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: rainbowShift 4s linear infinite;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+  text-shadow: none;
+}
+@keyframes rainbowShift {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+/* Glow pulse cho hero text */
+.rainbow-glow {
+  position: relative;
+}
+.rainbow-glow::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  font-weight: 900;
+  background: linear-gradient(
+    270deg,
+    #ff0000, #ff8c00, #ffd700, #00c853, #2196f3, #6a1b9a, #e91e63,
+    #ff0000, #ff8c00, #ffd700, #00c853, #2196f3, #6a1b9a, #e91e63
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: rainbowShift 4s linear infinite;
+  filter: blur(12px);
+  opacity: 0.4;
+  z-index: -1;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
