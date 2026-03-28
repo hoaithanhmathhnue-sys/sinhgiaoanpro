@@ -479,7 +479,7 @@ export default function App() {
             <div className="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto mt-4 space-y-2">
               <p>Tự động hóa quy trình soạn thảo giáo án tất cả các môn chuẩn cấu trúc.</p>
               <p>Tiết kiệm hàng giờ làm việc mỗi tuần.</p>
-              <p>Truy cập webapp: <a href="https://giaovienai.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-teal-600 dark:text-teal-400 font-semibold underline underline-offset-2 hover:text-teal-700 dark:hover:text-teal-300 transition-colors">giaovienai.vercel.app</a> để cập nhật các tool AI mới nhất dành cho giáo viên</p>
+              <p>Truy cập: <a href="https://giaovienai.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-teal-600 dark:text-teal-400 font-semibold underline underline-offset-2 hover:text-teal-700 dark:hover:text-teal-300 transition-colors">giaovienai.vercel.app</a> để cập nhật các tool AI mới nhất</p>
             </div>
           </motion.div>
         </section>
