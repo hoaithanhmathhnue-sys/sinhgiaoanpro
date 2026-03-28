@@ -416,11 +416,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 font-sans selection:bg-teal-100 selection:text-teal-900 transition-colors duration-300">
+    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-cyan-50 to-emerald-50 dark:from-gray-950 dark:via-gray-900 dark:to-gray-950 text-gray-900 dark:text-gray-100 font-sans selection:bg-teal-100 selection:text-teal-900 transition-colors duration-300">
       <Toaster position="top-center" richColors />
       
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-white/90 dark:bg-gray-950/90 backdrop-blur-xl border-b border-gray-200/60 dark:border-gray-800">
+      <header className="sticky top-0 z-40 bg-teal-50/80 dark:bg-gray-950/90 backdrop-blur-xl border-b border-teal-200/60 dark:border-gray-800">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-600/25">
@@ -931,7 +931,7 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <footer className="border-t border-gray-200/60 dark:border-gray-800 mt-20 py-10 bg-white dark:bg-gray-950">
+      <footer className="border-t border-teal-200/60 dark:border-gray-800 mt-20 py-10 bg-teal-50/60 dark:bg-gray-950">
         <div className="max-w-7xl mx-auto px-4 flex flex-col items-center gap-4 text-center">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-lg flex items-center justify-center">
