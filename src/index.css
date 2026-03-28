@@ -22,6 +22,252 @@ h1, h2, h3, h4, h5, h6,
   font-family: 'Be Vietnam Pro', system-ui, sans-serif;
 }
 
+/* ─── 3D Card Effects ─── */
+.card-3d {
+  background: white;
+  border-radius: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid rgba(0,0,0,0.06);
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.04),
+    0 4px 8px rgba(0,0,0,0.04),
+    0 10px 20px rgba(0,0,0,0.06),
+    0 20px 40px rgba(0,0,0,0.04),
+    inset 0 1px 0 rgba(255,255,255,0.9);
+  transition: transform 0.35s cubic-bezier(.22,.61,.36,1), box-shadow 0.35s ease;
+  transform: perspective(1200px) rotateX(0deg) rotateY(0deg);
+}
+.card-3d:hover {
+  transform: perspective(1200px) rotateX(-1deg) translateY(-4px);
+  box-shadow:
+    0 2px 4px rgba(0,0,0,0.04),
+    0 8px 16px rgba(0,0,0,0.06),
+    0 16px 32px rgba(0,0,0,0.08),
+    0 32px 64px rgba(0,0,0,0.06),
+    inset 0 1px 0 rgba(255,255,255,0.9);
+}
+:where(.dark) .card-3d {
+  background: #111827;
+  border-color: rgba(255,255,255,0.06);
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.2),
+    0 4px 8px rgba(0,0,0,0.2),
+    0 10px 20px rgba(0,0,0,0.3),
+    0 20px 40px rgba(0,0,0,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.05);
+}
+:where(.dark) .card-3d:hover {
+  box-shadow:
+    0 2px 4px rgba(0,0,0,0.3),
+    0 8px 16px rgba(0,0,0,0.3),
+    0 16px 32px rgba(0,0,0,0.35),
+    0 32px 64px rgba(0,0,0,0.2),
+    inset 0 1px 0 rgba(255,255,255,0.05);
+}
+
+/* ─── 3D Embossed Section Title ─── */
+.title-3d {
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #0f766e 0%, #14b8a6 40%, #2dd4bf 70%, #0d9488 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.15));
+  position: relative;
+}
+.title-3d-orange {
+  background: linear-gradient(135deg, #ea580c 0%, #f97316 40%, #fb923c 70%, #ea580c 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.15));
+  font-weight: 900;
+}
+.title-3d-pink {
+  background: linear-gradient(135deg, #be185d 0%, #ec4899 40%, #f472b6 70%, #db2777 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.15));
+  font-weight: 900;
+}
+.title-3d-violet {
+  background: linear-gradient(135deg, #6d28d9 0%, #8b5cf6 40%, #a78bfa 70%, #7c3aed 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.15));
+  font-weight: 900;
+}
+.title-3d-teal {
+  background: linear-gradient(135deg, #0f766e 0%, #14b8a6 40%, #2dd4bf 70%, #0d9488 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.15));
+  font-weight: 900;
+}
+
+/* ─── 3D Badge/Number ─── */
+.badge-3d {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  font-weight: 800;
+  font-size: 0.85rem;
+  position: relative;
+  box-shadow:
+    0 2px 4px rgba(0,0,0,0.15),
+    0 4px 8px rgba(0,0,0,0.1),
+    inset 0 1px 0 rgba(255,255,255,0.3),
+    inset 0 -2px 4px rgba(0,0,0,0.1);
+  transform: translateZ(0);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.badge-3d:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 8px rgba(0,0,0,0.2),
+    0 8px 16px rgba(0,0,0,0.12),
+    inset 0 1px 0 rgba(255,255,255,0.3),
+    inset 0 -2px 4px rgba(0,0,0,0.1);
+}
+.badge-3d-orange {
+  background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
+  color: white;
+}
+.badge-3d-pink {
+  background: linear-gradient(135deg, #ec4899 0%, #f472b6 100%);
+  color: white;
+}
+.badge-3d-violet {
+  background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 100%);
+  color: white;
+}
+.badge-3d-teal {
+  background: linear-gradient(135deg, #14b8a6 0%, #2dd4bf 100%);
+  color: white;
+}
+
+/* ─── 3D Button ─── */
+.btn-3d {
+  position: relative;
+  font-weight: 700;
+  border-radius: 1rem;
+  padding: 1rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: white;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transform: translateY(0);
+}
+.btn-3d-teal {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  box-shadow:
+    0 4px 0 #065f54,
+    0 6px 12px rgba(13, 148, 136, 0.4),
+    inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.btn-3d-teal:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 6px 0 #065f54,
+    0 10px 20px rgba(13, 148, 136, 0.5),
+    inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.btn-3d-teal:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #065f54,
+    0 2px 4px rgba(13, 148, 136, 0.3),
+    inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.btn-3d:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ─── 3D Progress Step ─── */
+.step-circle-3d {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.7rem;
+  box-shadow:
+    0 2px 4px rgba(0,0,0,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.3),
+    inset 0 -1px 2px rgba(0,0,0,0.1);
+  transition: all 0.3s ease;
+}
+.step-circle-3d.completed {
+  background: linear-gradient(135deg, #0d9488, #14b8a6);
+  color: white;
+  box-shadow:
+    0 2px 8px rgba(13, 148, 136, 0.4),
+    inset 0 1px 0 rgba(255,255,255,0.3);
+}
+.step-circle-3d.processing {
+  background: linear-gradient(135deg, #ccfbf1, #99f6e4);
+  color: #0d9488;
+  animation: pulse3d 1.5s ease-in-out infinite;
+}
+.step-circle-3d.error {
+  background: linear-gradient(135deg, #fee2e2, #fecaca);
+  color: #ef4444;
+}
+.step-circle-3d.idle {
+  background: linear-gradient(135deg, #f3f4f6, #e5e7eb);
+  color: #9ca3af;
+}
+:where(.dark) .step-circle-3d.idle {
+  background: linear-gradient(135deg, #1f2937, #374151);
+  color: #6b7280;
+}
+
+@keyframes pulse3d {
+  0%, 100% { box-shadow: 0 2px 8px rgba(13, 148, 136, 0.3), inset 0 1px 0 rgba(255,255,255,0.3); }
+  50% { box-shadow: 0 4px 16px rgba(13, 148, 136, 0.6), inset 0 1px 0 rgba(255,255,255,0.3); transform: scale(1.08); }
+}
+
+/* ─── 3D Step connector ─── */
+.step-connector-3d {
+  width: 3px;
+  min-height: 20px;
+  margin: 4px 0;
+  border-radius: 2px;
+  transition: background 0.3s ease;
+}
+.step-connector-3d.completed {
+  background: linear-gradient(to bottom, #14b8a6, #0d9488);
+  box-shadow: 0 0 6px rgba(13, 148, 136, 0.3);
+}
+.step-connector-3d.idle {
+  background: #e5e7eb;
+}
+:where(.dark) .step-connector-3d.idle {
+  background: #374151;
+}
+
+/* ─── Hero 3D Text ─── */
+.hero-3d-text {
+  text-shadow:
+    0 1px 0 #0d9488,
+    0 2px 0 #0a7f74,
+    0 3px 0 #086b62,
+    0 4px 6px rgba(0,0,0,0.15);
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
