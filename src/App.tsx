@@ -19,7 +19,10 @@ import {
   Square,
   BookOpen,
   RefreshCw,
-  RotateCcw
+  RotateCcw,
+  Lock,
+  LogIn,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'sonner';
@@ -41,6 +44,7 @@ import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
 import { LESSON_TYPES, LessonType } from './data/lessonTypeDB';
+import { validateLogin, AccountInfo } from './data/accounts';
 
 export default function App() {
   // State
@@ -60,6 +64,20 @@ export default function App() {
 
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isApiModalOpen, setIsApiModalOpen] = useState(!config.apiKey);
+
+  // Premium login state (NCBH & STEM)
+  const [isPremiumLoggedIn, setIsPremiumLoggedIn] = useState(() => {
+    return sessionStorage.getItem('premium_logged_in') === 'true';
+  });
+  const [premiumUser, setPremiumUser] = useState<AccountInfo | null>(() => {
+    const saved = sessionStorage.getItem('premium_user');
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [pendingLessonType, setPendingLessonType] = useState<LessonType | null>(null);
   
   const [sampleFile, setSampleFile] = useState<File | null>(null);
   const [scheduleFile, setScheduleFile] = useState<File | null>(null);
@@ -156,6 +174,39 @@ export default function App() {
         localStorage.setItem('class_level', updated.classLevel);
         setConfig(updated);
       }
+    }
+  };
+
+  // Handle lesson type selection — NCBH & STEM require login
+  const handleLessonTypeClick = (typeId: LessonType) => {
+    if ((typeId === 'ncbh' || typeId === 'stem') && !isPremiumLoggedIn) {
+      setPendingLessonType(typeId);
+      setLoginError('');
+      setLoginUsername('');
+      setLoginPassword('');
+      setShowLoginModal(true);
+      return;
+    }
+    saveConfig({ lessonType: typeId });
+  };
+
+  // Handle premium login
+  const handlePremiumLogin = () => {
+    const account = validateLogin(loginUsername, loginPassword);
+    if (account) {
+      setIsPremiumLoggedIn(true);
+      setPremiumUser(account);
+      sessionStorage.setItem('premium_logged_in', 'true');
+      sessionStorage.setItem('premium_user', JSON.stringify(account));
+      setShowLoginModal(false);
+      setLoginError('');
+      if (pendingLessonType) {
+        saveConfig({ lessonType: pendingLessonType });
+        setPendingLessonType(null);
+      }
+      toast.success(`Đăng nhập thành công! Xin chào ${account.name}`);
+    } else {
+      setLoginError('Tên đăng nhập hoặc mật khẩu không đúng.');
     }
   };
 
@@ -640,7 +691,7 @@ export default function App() {
                 {LESSON_TYPES.map((type) => (
                   <button
                     key={type.id}
-                    onClick={() => saveConfig({ lessonType: type.id })}
+                    onClick={() => handleLessonTypeClick(type.id)}
                     className={cn(
                       "relative p-4 rounded-2xl border-2 text-left transition-all group hover:shadow-md",
                       config.lessonType === type.id
@@ -663,8 +714,13 @@ export default function App() {
                       </div>
                     )}
                     <div className="text-2xl mb-2">{type.icon}</div>
-                    <h4 className="font-bold text-gray-900 dark:text-white text-sm leading-tight mb-1">{type.name}</h4>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{type.desc}</p>
+                    <div className="flex items-center gap-1.5">
+                      <h4 className="font-bold text-gray-900 dark:text-white text-sm leading-tight">{type.name}</h4>
+                      {(type.id === 'ncbh' || type.id === 'stem') && !isPremiumLoggedIn && (
+                        <Lock className="w-3.5 h-3.5 text-gray-400" />
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mt-1">{type.desc}</p>
                   </button>
                 ))}
               </div>
@@ -1163,6 +1219,105 @@ export default function App() {
           </p>
         </div>
       </footer>
+
+      {/* Premium Login Modal */}
+      <AnimatePresence>
+        {showLoginModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={() => setShowLoginModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white dark:bg-gray-900 rounded-3xl shadow-2xl overflow-hidden"
+            >
+              {/* Header */}
+              <div className="bg-gradient-to-r from-violet-600 to-purple-600 p-6 text-white relative">
+                <button 
+                  onClick={() => setShowLoginModal(false)}
+                  className="absolute top-4 right-4 p-1 rounded-lg hover:bg-white/20 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold">Đăng nhập</h3>
+                    <p className="text-sm text-white/80">Tính năng yêu cầu tài khoản</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Form */}
+              <div className="p-6 space-y-4">
+                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 rounded-xl">
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    🔒 Tính năng <strong>{pendingLessonType === 'ncbh' ? 'SOẠN KẾ HOẠCH NCBH' : 'SOẠN KHBD STEM'}</strong> yêu cầu đăng nhập. Vui lòng nhập tài khoản được cấp.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Tên đăng nhập</label>
+                  <input
+                    type="text"
+                    value={loginUsername}
+                    onChange={(e) => { setLoginUsername(e.target.value); setLoginError(''); }}
+                    onKeyDown={(e) => e.key === 'Enter' && handlePremiumLogin()}
+                    placeholder="Nhập email hoặc username"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 outline-none focus:ring-2 focus:ring-violet-500 text-sm"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Mật khẩu</label>
+                  <input
+                    type="password"
+                    value={loginPassword}
+                    onChange={(e) => { setLoginPassword(e.target.value); setLoginError(''); }}
+                    onKeyDown={(e) => e.key === 'Enter' && handlePremiumLogin()}
+                    placeholder="Nhập mật khẩu"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 outline-none focus:ring-2 focus:ring-violet-500 text-sm"
+                  />
+                </div>
+
+                {loginError && (
+                  <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-xl">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    {loginError}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="p-6 pt-0 flex gap-3">
+                <button
+                  onClick={() => setShowLoginModal(false)}
+                  className="flex-1 px-4 py-2.5 rounded-xl font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                >
+                  Hủy
+                </button>
+                <button
+                  onClick={handlePremiumLogin}
+                  disabled={!loginUsername.trim() || !loginPassword.trim()}
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Đăng nhập
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <ApiKeyModal 
         isOpen={isApiModalOpen}
