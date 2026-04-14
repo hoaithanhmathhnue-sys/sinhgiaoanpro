@@ -22,7 +22,13 @@ import {
   RotateCcw,
   Lock,
   LogIn,
-  X
+  X,
+  History,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
+  Paperclip
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'sonner';
@@ -37,6 +43,8 @@ import { ManualLessonInput, ManualLessonEntry } from './components/ManualLessonI
 import { GeminiService } from './services/geminiService';
 import { parseFileAdvanced, parseFile } from './services/fileParser';
 import { downloadAllAsZip } from './services/zipService';
+import { MathMode } from './services/docxGenerator';
+import { saveSession, loadSession, clearSession, saveToHistory, loadHistory, removeFromHistory, clearHistory, formatRelativeTime, getLessonTypeName, HistoryEntry } from './services/sessionService';
 
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
 import { DEFAULT_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/constants';
@@ -96,6 +104,21 @@ export default function App() {
   });
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSuggesting, setIsSuggesting] = useState(false);
+  const [mathMode, setMathMode] = useState<MathMode>(() => {
+    return (localStorage.getItem('math_mode') as MathMode) || 'omml';
+  });
+
+  // S4: Ý tưởng / hoạt động bổ sung
+  const [teacherIdeas, setTeacherIdeas] = useState(() => {
+    return localStorage.getItem('teacher_ideas') || '';
+  });
+  const [ideaFiles, setIdeaFiles] = useState<File[]>([]);
+  const [ideaFilesText, setIdeaFilesText] = useState('');
+
+  // History panel state
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(() => loadHistory());
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
 
   // Lesson selection state
   const [extractedLessons, setExtractedLessons] = useState<LessonInfo[]>([]);
@@ -151,6 +174,43 @@ export default function App() {
       setIsApiModalOpen(true);
     }
   }, []);
+
+  // Khôi phục phiên làm việc khi mở app
+  useEffect(() => {
+    const session = loadSession();
+    if (session) {
+      if (session.lessons?.length > 0) {
+        setLessons(session.lessons);
+      }
+      if (session.extractedLessons?.length > 0) {
+        setExtractedLessons(session.extractedLessons);
+        setShowLessonSelector(true);
+      }
+      if (session.steps) {
+        setSteps(session.steps);
+      }
+      if (session.selectedIndices?.length > 0) {
+        setSelectedLessonIndices(new Set(session.selectedIndices));
+      }
+      if (session.sampleStructure) {
+        setSampleStructure(session.sampleStructure);
+        sessionStorage.setItem('sample_structure', session.sampleStructure);
+      }
+    }
+  }, []);
+
+  // Auto-save phiên khi lessons hoặc steps thay đổi
+  useEffect(() => {
+    if (lessons.length > 0 || extractedLessons.length > 0 || steps.some(s => s.status !== 'idle')) {
+      saveSession({
+        lessons,
+        extractedLessons,
+        steps,
+        selectedIndices: Array.from(selectedLessonIndices),
+        sampleStructure,
+      });
+    }
+  }, [lessons, extractedLessons, steps, selectedLessonIndices, sampleStructure]);
 
   const saveConfig = (newConfig: Partial<AppConfig>) => {
     const updated = { ...config, ...newConfig };
@@ -402,7 +462,8 @@ export default function App() {
             refText,
             textbookText,
             buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
-            buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText)
+            buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText),
+            (teacherIdeas || ideaFilesText) ? `${teacherIdeas}${ideaFilesText ? '\n\nNội dung từ file đính kèm của giáo viên:' + ideaFilesText : ''}` : undefined
           );
 
           setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, content, status: 'completed' } : l));
@@ -485,7 +546,8 @@ export default function App() {
         refText,
         textbookText,
         buildTeachingMethodsPrompt(selectedMethodIds, selectedTechniqueIds, selectedActivities),
-        buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText)
+        buildCompetenciesPrompt(config.schoolLevel, config.classLevel, refText),
+        (teacherIdeas || ideaFilesText) ? `${teacherIdeas}${ideaFilesText ? '\n\nNội dung từ file đính kèm của giáo viên:' + ideaFilesText : ''}` : undefined
       );
       
       setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, content, status: 'completed' } : l));
@@ -586,18 +648,33 @@ export default function App() {
       const confirmed = window.confirm('Bạn có chắc muốn làm mới từ đầu?\n\nTất cả giáo án đã sinh và kết quả phân tích sẽ bị xóa.');
       if (!confirmed) return;
     }
+    // Lưu vào lịch sử trước khi xóa (nếu có lessons hoàn thành)
+    const completedLessons = lessons.filter(l => l.status === 'completed');
+    if (completedLessons.length > 0) {
+      saveToHistory({
+        subject: config.subjectName || 'Không rõ',
+        schoolLevel: config.schoolLevel || '',
+        classLevel: config.classLevel || '',
+        lessonType: config.lessonType || 'standard',
+        totalLessons: lessons.length,
+        completedLessons: completedLessons.length,
+        lessons: lessons,
+      });
+      setHistoryEntries(loadHistory());
+    }
     setLessons([]);
     setExtractedLessons([]);
     setSelectedLessonIndices(new Set());
     setShowLessonSelector(false);
     setSampleStructure('');
     sessionStorage.removeItem('sample_structure');
+    clearSession();
     setSteps([
       { id: 'analyze-sample', label: 'Phân tích cấu trúc mẫu', status: 'idle' },
       { id: 'extract-schedule', label: 'Trích xuất kế hoạch dạy', status: 'idle' },
       { id: 'generate-content', label: 'Sinh nội dung giáo án', status: 'idle' }
     ]);
-    toast.success('Đã làm mới từ đầu.');
+    toast.success('Đã làm mới từ đầu. Phiên trước đã lưu vào lịch sử.');
   };
 
   return (
@@ -633,6 +710,22 @@ export default function App() {
               </span>
             </button>
             <button 
+              onClick={() => setShowHistory(!showHistory)}
+              className={cn(
+                "relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-colors",
+                showHistory ? "bg-violet-100 dark:bg-violet-900/30 text-violet-600" : "hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400"
+              )}
+              title="Lịch sử sinh giáo án"
+            >
+              <History className="w-4 h-4" />
+              <span className="text-xs font-medium hidden sm:inline">Lịch sử</span>
+              {historyEntries.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-violet-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  {historyEntries.length > 9 ? '9+' : historyEntries.length}
+                </span>
+              )}
+            </button>
+            <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
               className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-500 dark:text-gray-400"
               title={isDarkMode ? 'Chế độ sáng' : 'Chế độ tối'}
@@ -642,6 +735,142 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {/* History Panel */}
+      <AnimatePresence>
+        {showHistory && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 overflow-hidden z-30"
+          >
+            <div className="max-w-5xl mx-auto px-4 py-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <History className="w-4 h-4 text-violet-500" />
+                  <h3 className="font-bold text-sm text-gray-900 dark:text-white">Lịch sử sinh giáo án</h3>
+                  <span className="text-xs text-gray-400">({historyEntries.length} phiên)</span>
+                </div>
+                {historyEntries.length > 0 && (
+                  <button
+                    onClick={() => {
+                      if (window.confirm('Xóa toàn bộ lịch sử?')) {
+                        clearHistory();
+                        setHistoryEntries([]);
+                        toast.success('Đã xóa lịch sử.');
+                      }
+                    }}
+                    className="flex items-center gap-1 text-xs text-red-500 hover:text-red-600 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Xóa tất cả
+                  </button>
+                )}
+              </div>
+
+              {historyEntries.length === 0 ? (
+                <p className="text-sm text-gray-400 text-center py-6">Chưa có lịch sử nào. Các phiên sinh giáo án sẽ được lưu tự động tại đây.</p>
+              ) : (
+                <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1 custom-scrollbar">
+                  {historyEntries.map((entry) => (
+                    <div key={entry.id} className="border border-gray-100 dark:border-gray-800 rounded-xl overflow-hidden">
+                      {/* Collapsed row */}
+                      <div
+                        className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                        onClick={() => setExpandedHistoryId(expandedHistoryId === entry.id ? null : entry.id)}
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center text-sm">
+                            {entry.lessonType === 'ncbh' ? '🔬' : entry.lessonType === 'stem' ? '⚙️' : '📋'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-gray-900 dark:text-white truncate">
+                                {entry.subject || 'Chưa rõ môn'}{entry.classLevel ? ` — ${entry.classLevel}` : ''}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500 font-medium">
+                                {getLessonTypeName(entry.lessonType)}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-xs text-gray-400">{formatRelativeTime(entry.createdAt)}</span>
+                              <span className="text-xs text-gray-300">•</span>
+                              <span className="text-xs text-green-600 dark:text-green-400 font-medium">
+                                {entry.completedLessons}/{entry.totalLessons} tiết
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              // Khôi phục phiên
+                              setLessons(entry.lessons);
+                              setShowHistory(false);
+                              toast.success('Đã khôi phục phiên làm việc.');
+                            }}
+                            className="text-xs px-3 py-1.5 rounded-lg bg-violet-100 dark:bg-violet-900/30 text-violet-600 font-medium hover:bg-violet-200 dark:hover:bg-violet-900/50 transition-colors"
+                          >
+                            Khôi phục
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeFromHistory(entry.id);
+                              setHistoryEntries(loadHistory());
+                            }}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                            title="Xóa"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          {expandedHistoryId === entry.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+                        </div>
+                      </div>
+
+                      {/* Expanded details */}
+                      <AnimatePresence>
+                        {expandedHistoryId === entry.id && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            className="border-t border-gray-100 dark:border-gray-800 overflow-hidden"
+                          >
+                            <div className="p-3 bg-gray-50/50 dark:bg-gray-800/30 space-y-1.5 max-h-48 overflow-y-auto">
+                              {entry.lessons.map((lesson, idx) => (
+                                <div key={idx} className="flex items-center gap-2 text-xs">
+                                  <span className={cn(
+                                    "w-1.5 h-1.5 rounded-full flex-shrink-0",
+                                    lesson.status === 'completed' ? "bg-green-500" :
+                                    lesson.status === 'error' ? "bg-red-500" : "bg-gray-300"
+                                  )} />
+                                  <span className="text-gray-600 dark:text-gray-400 truncate">
+                                    Tiết {lesson.info.tiet}: {lesson.info.noi_dung}
+                                  </span>
+                                  <span className={cn(
+                                    "text-[10px] font-medium flex-shrink-0 ml-auto",
+                                    lesson.status === 'completed' ? "text-green-600" :
+                                    lesson.status === 'error' ? "text-red-500" : "text-gray-400"
+                                  )}>
+                                    {lesson.status === 'completed' ? '✓' : lesson.status === 'error' ? '✗' : '—'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <main className="max-w-5xl mx-auto px-4 py-10 space-y-10">
         {/* Hero */}
@@ -983,6 +1212,82 @@ export default function App() {
               </button>
             </motion.div>
 
+            {/* Step 4: Ý tưởng / hoạt động muốn thêm vào giáo án */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35 }}
+              className="card-3d space-y-4"
+            >
+              <div className="flex items-center gap-3 mb-1">
+                <div className="badge-3d" style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
+                  <Lightbulb className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black bg-gradient-to-r from-amber-600 to-orange-500 bg-clip-text text-transparent">4. Ý tưởng / hoạt động muốn thêm</h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Không bắt buộc — nếu nhập, AI sẽ tích hợp vào giáo án</p>
+                </div>
+              </div>
+
+              <textarea
+                value={teacherIdeas}
+                onChange={(e) => {
+                  setTeacherIdeas(e.target.value);
+                  localStorage.setItem('teacher_ideas', e.target.value);
+                }}
+                rows={4}
+                placeholder={'Ví dụ:\n- Thêm hoạt động nhóm: cho HS thảo luận theo bàn 2 phút\n- Bài tập thêm: Tính diện tích hình tròn bán kính 5cm\n- Sử dụng video minh họa về phản ứng hóa học...'}
+                className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-amber-400 resize-y min-h-[80px]"
+              />
+
+              {/* File đính kèm */}
+              <div>
+                <label className="flex items-center gap-2 cursor-pointer text-sm text-amber-600 hover:text-amber-700 font-medium transition-colors">
+                  <Paperclip className="w-4 h-4" />
+                  <span>Đính kèm file bổ sung (bài tập, tài liệu...)</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".doc,.docx,.pdf,.txt,.pptx"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files || []);
+                      setIdeaFiles(files);
+                      // Parse files to text for prompt
+                      let parsed = '';
+                      for (const f of files) {
+                        try {
+                          const t = await parseFile(f);
+                          parsed += `\n--- Nội dung file "${f.name}" ---\n${t.slice(0, 3000)}\n`;
+                        } catch {
+                          parsed += `\n[Không đọc được file: ${f.name}]\n`;
+                        }
+                      }
+                      setIdeaFilesText(parsed);
+                    }}
+                  />
+                </label>
+                {ideaFiles.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {ideaFiles.map((f, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                        <Paperclip className="w-3 h-3" />
+                        {f.name}
+                        <button
+                          onClick={() => {
+                            const next = ideaFiles.filter((_, idx) => idx !== i);
+                            setIdeaFiles(next);
+                            if (next.length === 0) setIdeaFilesText('');
+                          }}
+                          className="ml-1 text-amber-400 hover:text-red-500"
+                        >×</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+
             {/* Trạng thái xử lý — ngay dưới mục 3 */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -1176,16 +1481,41 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               className="space-y-6"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <h3 className="text-2xl font-black tracking-tight">Danh sách giáo án đã sinh</h3>
-                <button 
-                  onClick={() => downloadAllAsZip(lessons)}
-                  disabled={!lessons.some(l => l.status === 'completed')}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-bold hover:opacity-90 transition-all disabled:opacity-50"
-                >
-                  <Download className="w-4 h-4" />
-                  Tải tất cả (.zip)
-                </button>
+                <div className="flex items-center gap-3">
+                  {/* Math Mode Toggle */}
+                  <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-xl p-0.5">
+                    <button
+                      onClick={() => { setMathMode('omml'); localStorage.setItem('math_mode', 'omml'); }}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+                        mathMode === 'omml' ? "bg-white dark:bg-gray-700 text-teal-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                      )}
+                      title="Công thức dạng ảnh (OMML)"
+                    >
+                      ∑ Ảnh
+                    </button>
+                    <button
+                      onClick={() => { setMathMode('latex'); localStorage.setItem('math_mode', 'latex'); }}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+                        mathMode === 'latex' ? "bg-white dark:bg-gray-700 text-violet-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                      )}
+                      title="Công thức dạng LaTeX"
+                    >
+                      $x$ LaTeX
+                    </button>
+                  </div>
+                  <button 
+                    onClick={() => downloadAllAsZip(lessons, mathMode)}
+                    disabled={!lessons.some(l => l.status === 'completed')}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                  >
+                    <Download className="w-4 h-4" />
+                    Tải tất cả (.zip)
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1193,7 +1523,8 @@ export default function App() {
                   <LessonItem 
                     key={idx} 
                     lesson={lesson} 
-                    onRegenerate={() => regenerateLesson(idx)} 
+                    onRegenerate={() => regenerateLesson(idx)}
+                    mathMode={mathMode}
                   />
                 ))}
               </div>

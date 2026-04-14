@@ -26,6 +26,10 @@ const H2_SIZE = 26;   // 13pt bold
 const H3_SIZE = 26;   // 13pt bold
 const H4_SIZE = 26;   // 13pt bold italic
 
+/** Math rendering mode: 'omml' = Word equation objects, 'latex' = raw LaTeX text */
+export type MathMode = 'omml' | 'latex';
+let currentMathMode: MathMode = 'omml';
+
 const TABLE_BORDERS: ITableCellBorders = {
   top: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
   bottom: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
@@ -120,11 +124,15 @@ function parseInlineFormattingWithMath(text: string, baseSize: number = BODY_SIZ
       }
 
       if (found && mathContent.trim()) {
-        try {
-          result.push(createMathFromLatex(mathContent));
-        } catch {
-          // Fallback: render as plain italic text
-          result.push(new TextRun({ text: mathContent, font: FONT, size: baseSize, italics: true }));
+        if (currentMathMode === 'omml') {
+          try {
+            result.push(createMathFromLatex(mathContent));
+          } catch {
+            result.push(new TextRun({ text: mathContent, font: FONT, size: baseSize, italics: true }));
+          }
+        } else {
+          // LaTeX mode: keep as styled text
+          result.push(new TextRun({ text: `$${mathContent}$`, font: 'Cambria Math', size: baseSize, italics: true }));
         }
         i = j;
       } else {
@@ -286,16 +294,25 @@ function buildDocument(content: string): Document {
           i++;
         }
       }
-      try {
+      if (currentMathMode === 'omml') {
+        try {
+          children.push(new Paragraph({
+            children: [createMathFromLatex(mathContent.trim())],
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 120, after: 120 },
+          }));
+        } catch {
+          children.push(new Paragraph({
+            children: [new TextRun({ text: `$$${mathContent}$$`, font: FONT, size: BODY_SIZE })],
+            spacing: { after: 80 },
+          }));
+        }
+      } else {
+        // LaTeX mode: keep as styled text
         children.push(new Paragraph({
-          children: [createMathFromLatex(mathContent.trim())],
+          children: [new TextRun({ text: `$$${mathContent.trim()}$$`, font: 'Cambria Math', size: BODY_SIZE, italics: true })],
           alignment: AlignmentType.CENTER,
           spacing: { before: 120, after: 120 },
-        }));
-      } catch {
-        children.push(new Paragraph({
-          children: [new TextRun({ text: mathContent, font: FONT, size: BODY_SIZE })],
-          spacing: { after: 80 },
         }));
       }
       i++;
@@ -438,7 +455,8 @@ function buildDocument(content: string): Document {
 /**
  * Generate and download a single DOCX file
  */
-export async function generateDocx(content: string, fileName: string) {
+export async function generateDocx(content: string, fileName: string, mathMode: MathMode = 'omml') {
+  currentMathMode = mathMode;
   const doc = buildDocument(content);
   const blob = await Packer.toBlob(doc);
   saveAs(blob, `${fileName}.docx`);
@@ -447,7 +465,8 @@ export async function generateDocx(content: string, fileName: string) {
 /**
  * Get DOCX as Blob (for zip packaging)
  */
-export async function getDocxBlob(content: string): Promise<Blob> {
+export async function getDocxBlob(content: string, mathMode: MathMode = 'omml'): Promise<Blob> {
+  currentMathMode = mathMode;
   const doc = buildDocument(content);
   return await Packer.toBlob(doc);
 }

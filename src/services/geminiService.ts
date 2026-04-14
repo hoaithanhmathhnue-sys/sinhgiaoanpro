@@ -193,7 +193,8 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
     referenceText?: string,
     textbookText?: string,
     teachingMethodsPrompt?: string,
-    competenciesPrompt?: string
+    competenciesPrompt?: string,
+    teacherIdeasPrompt?: string
   ): Promise<string> {
     return this.callWithFallback(async (model) => {
       const subjectLabel = schoolInfo.subjectName || 'môn học';
@@ -323,7 +324,15 @@ Dưới đây là nội dung bài học trong sách giáo khoa. Giáo án PHẢI
 
 ${textbookText}` : ''}
 
-${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
+${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}
+
+${teacherIdeasPrompt ? `
+⚠️ YÊ U CẦU ĐẶC BIỆT TỪ GIÁO VIÊN — BẮT BUỘC THỰC HIỆN:
+Giáo viên đã yêu cầu tích hợp các nội dung sau vào giáo án. BẠN PHẢI đưa CHÍNH XÁC các nội dung này vào phần phù hợp nhất của giáo án (hoạt động khởi động / hình thành kiến thức / luyện tập / vận dụng).
+KHÔNG được bỏ qua hay thay đổi nội dung giáo viên yêu cầu.
+
+${teacherIdeasPrompt}
+` : ''}`;
 
       const response = await this.genAI.models.generateContent({
         model,

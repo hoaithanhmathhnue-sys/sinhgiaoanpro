@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { GeneratedLesson } from '../types';
 import { FileDown, Loader2, CheckCircle, AlertCircle, RefreshCw, ChevronDown, ChevronUp, Eye } from 'lucide-react';
-import { generateDocx } from '../services/docxGenerator';
+import { generateDocx, MathMode } from '../services/docxGenerator';
 import { cn } from '../lib/utils';
 
 interface LessonItemProps {
   lesson: GeneratedLesson;
   onRegenerate: () => void;
+  mathMode?: MathMode;
 }
 
-export const LessonItem: React.FC<LessonItemProps> = ({ lesson, onRegenerate }) => {
+export const LessonItem: React.FC<LessonItemProps> = ({ lesson, onRegenerate, mathMode = 'omml' }) => {
   const [showPreview, setShowPreview] = useState(false);
 
   return (
@@ -59,7 +60,7 @@ export const LessonItem: React.FC<LessonItemProps> = ({ lesson, onRegenerate }) 
                 <RefreshCw className="w-4 h-4" />
               </button>
               <button 
-                onClick={() => generateDocx(lesson.content, `Giao_an_tiet_${String(lesson.info.tiet).padStart(2, '0')}`)}
+                onClick={() => generateDocx(lesson.content, `Giao_an_tiet_${String(lesson.info.tiet).padStart(2, '0')}`, mathMode)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700 transition-colors"
               >
                 <FileDown className="w-4 h-4" />
