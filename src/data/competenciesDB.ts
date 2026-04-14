@@ -432,7 +432,7 @@ export function buildCompetenciesPrompt(schoolLevel: string, classLevel: string,
     parts.push('Chọn 2-4 năng lực chung phù hợp nhất với nội dung bài học:');
     generalComps.forEach(c => {
       const manifestation = getManifestationForClass(c, classLevel);
-      parts.push(`- **${c.name}** (${c.id}): ${c.description}`);
+      parts.push(`- **${c.name}**: ${c.description}`);
       parts.push(`  Biểu hiện ${classLevel}: ${manifestation}`);
     });
   }
@@ -443,7 +443,7 @@ export function buildCompetenciesPrompt(schoolLevel: string, classLevel: string,
     parts.push('\n## PHẨM CHẤT CẦN HÌNH THÀNH');
     parts.push('Chọn 2-3 phẩm chất phù hợp nhất:');
     qualities.forEach(q => {
-      parts.push(`- **${q.name}** (${q.id}): ${q.manifestations.slice(0, 3).join('; ')}`);
+      parts.push(`- **${q.name}**: ${q.manifestations.slice(0, 3).join('; ')}`);
     });
   }
 
