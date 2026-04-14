@@ -66,32 +66,82 @@ function parseInlineFormatting(text: string, baseSize: number = BODY_SIZE): Text
 }
 
 /**
+ * Pre-process: normalize various LaTeX delimiters to standard $...$ and $$...$$
+ */
+function normalizeMathDelimiters(text: string): string {
+  return text
+    // \(...\) → $...$  (inline)
+    .replace(/\\\\\((.+?)\\\\\)/g, (_, m) => `$${m}$`)
+    .replace(/\\\((.+?)\\\)/g, (_, m) => `$${m}$`)
+    // \[...\] → $$...$$ (display) 
+    .replace(/\\\\\[(.+?)\\\\\]/g, (_, m) => `$$${m}$$`)
+    .replace(/\\\[(.+?)\\\]/g, (_, m) => `$$${m}$$`);
+}
+
+/**
  * Parse inline formatting WITH LaTeX math support.
- * Detects $...$ inline math and converts to OMML Math objects.
+ * Uses manual scanning instead of regex to correctly handle $...$ with nested LaTeX.
  * Returns mixed array of TextRun and DocxMath (both are valid ParagraphChild).
  */
 function parseInlineFormattingWithMath(text: string, baseSize: number = BODY_SIZE): (TextRun | InstanceType<typeof DocxMath>)[] {
-  // Split text by inline math $...$ (not $$)
-  const parts = text.split(/((?<!\$)\$(?!\$)(?:[^$\\]|\\.)+\$(?!\$))/g);
+  const normalized = normalizeMathDelimiters(text);
   const result: (TextRun | InstanceType<typeof DocxMath>)[] = [];
+  let buffer = '';
+  let i = 0;
 
-  for (const part of parts) {
-    if (!part) continue;
-
-    // Check if this part is an inline math expression $...$
-    const mathMatch = part.match(/^\$([^$]+)\$$/);
-    if (mathMatch) {
-      // It's math — convert LaTeX to OMML
-      try {
-        result.push(createMathFromLatex(mathMatch[1]));
-      } catch {
-        // Fallback: render as plain text if parsing fails
-        result.push(new TextRun({ text: part, font: FONT, size: baseSize }));
-      }
-    } else {
-      // Regular text — apply markdown formatting
-      result.push(...parseInlineFormatting(part, baseSize));
+  while (i < normalized.length) {
+    // Skip $$ (display math handled elsewhere at block level)
+    if (normalized[i] === '$' && normalized[i + 1] === '$') {
+      buffer += '$$';
+      i += 2;
+      continue;
     }
+
+    // Detect inline math start $
+    if (normalized[i] === '$') {
+      // Flush text buffer
+      if (buffer) {
+        result.push(...parseInlineFormatting(buffer, baseSize));
+        buffer = '';
+      }
+
+      // Scan for closing $
+      let j = i + 1;
+      let mathContent = '';
+      let found = false;
+      while (j < normalized.length) {
+        if (normalized[j] === '$' && normalized[j - 1] !== '\\') {
+          mathContent = normalized.substring(i + 1, j);
+          found = true;
+          j++; // skip closing $
+          break;
+        }
+        j++;
+      }
+
+      if (found && mathContent.trim()) {
+        try {
+          result.push(createMathFromLatex(mathContent));
+        } catch {
+          // Fallback: render as plain italic text
+          result.push(new TextRun({ text: mathContent, font: FONT, size: baseSize, italics: true }));
+        }
+        i = j;
+      } else {
+        // No closing $ found, treat as literal
+        buffer += '$';
+        i++;
+      }
+      continue;
+    }
+
+    buffer += normalized[i];
+    i++;
+  }
+
+  // Flush remaining buffer
+  if (buffer) {
+    result.push(...parseInlineFormatting(buffer, baseSize));
   }
 
   if (result.length === 0) {
@@ -171,14 +221,15 @@ function parseMarkdownTable(tableLines: string[]): Table {
     for (let i = 0; i < colCount; i++) {
       const cellText = row[i] || '';
       const isHeaderRow = rowIndex === 0;
+      const cellChildren = parseInlineFormattingWithMath(cellText, BODY_SIZE).map(child => {
+        if (isHeaderRow && child instanceof TextRun) {
+          return new TextRun({ ...(child as any).root?.[1] || {}, text: (child as any).root?.[1]?.text || cellText, bold: true, font: FONT, size: BODY_SIZE });
+        }
+        return child;
+      });
       cells.push(new TableCell({
         children: [new Paragraph({
-          children: parseInlineFormatting(cellText, BODY_SIZE).map(run => {
-            if (isHeaderRow) {
-              return new TextRun({ ...(run as any), bold: true, font: FONT, size: BODY_SIZE });
-            }
-            return run;
-          }),
+          children: cellChildren,
           spacing: { before: 60, after: 60 },
         })],
         borders: TABLE_BORDERS,
@@ -200,7 +251,7 @@ function parseMarkdownTable(tableLines: string[]): Table {
  * Fixed: proper bullet handling, header formatting, table widths
  */
 function buildDocument(content: string): Document {
-  const cleanedContent = stripHtml(content);
+  const cleanedContent = normalizeMathDelimiters(stripHtml(content));
   const lines = cleanedContent.split('\n');
   const children: (Paragraph | Table)[] = [];
   let i = 0;
