@@ -9,6 +9,7 @@ export interface LessonInfo {
 export interface AppConfig {
   apiKey: string;
   model: string;
+  lessonType: 'standard' | 'ncbh' | 'stem';
   schoolLevel: string;
   classLevel: string;
   subjectName: string;

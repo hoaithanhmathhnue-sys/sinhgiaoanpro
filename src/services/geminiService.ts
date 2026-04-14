@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { LessonInfo } from "../types";
 import { MODELS, LESSON_STRUCTURE_PROMPT } from "../utils/constants";
 import { formatAIContentForPrompt } from "../data/aiCompetencyDB";
+import { LessonType, getStructurePromptForType, getTypeSpecificInstructions } from "../data/lessonTypeDB";
 
 const FALLBACK_MODELS = MODELS.map(m => m.id);
 
@@ -188,7 +189,7 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
-    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean },
+    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean, lessonType?: LessonType },
     referenceText?: string,
     textbookText?: string,
     teachingMethodsPrompt?: string,
@@ -223,10 +224,17 @@ ${noiDungChiTiet ? `\n📝 NỘI DUNG CHI TIẾT ĐƯỢC CUNG CẤP:\n${noiDung
         lessonHeader = `Viết giáo án ${subjectLabel} chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.`;
       }
 
+      // Chọn cấu trúc chuẩn theo loại giáo án
+      const currentLessonType = schoolInfo.lessonType || 'standard';
+      const typeStructure = getStructurePromptForType(currentLessonType);
+      const typeInstructions = getTypeSpecificInstructions(currentLessonType);
+      const structureToUse = typeStructure || LESSON_STRUCTURE_PROMPT;
+
       const prompt = `${lessonHeader}
+${typeInstructions}
 
 Tuân thủ CHÍNH XÁC cấu trúc chuẩn sau:
-${LESSON_STRUCTURE_PROMPT}
+${structureToUse}
 
 Cấu trúc phân tích từ giáo án mẫu:
 ${structure}

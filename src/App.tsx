@@ -40,12 +40,14 @@ import { DEFAULT_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/consta
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
+import { LESSON_TYPES, LessonType } from './data/lessonTypeDB';
 
 export default function App() {
   // State
   const [config, setConfig] = useState<AppConfig>({
     apiKey: localStorage.getItem('gemini_api_key') || '',
     model: localStorage.getItem('gemini_model') || DEFAULT_MODEL,
+    lessonType: (localStorage.getItem('lesson_type') as LessonType) || 'standard',
     schoolLevel: localStorage.getItem('school_level') || '',
     classLevel: localStorage.getItem('class_level') || '',
     subjectName: localStorage.getItem('subject_name') || '',
@@ -145,6 +147,7 @@ export default function App() {
     if (newConfig.teacherName !== undefined) localStorage.setItem('teacher_name', newConfig.teacherName);
     if (newConfig.schoolYear !== undefined) localStorage.setItem('school_year', newConfig.schoolYear);
     if (newConfig.enableAiCompetency !== undefined) localStorage.setItem('enable_ai_competency', String(newConfig.enableAiCompetency));
+    if (newConfig.lessonType !== undefined) localStorage.setItem('lesson_type', newConfig.lessonType);
     // Auto-clear classLevel if schoolLevel changes and class is not in new level
     if (newConfig.schoolLevel !== undefined && newConfig.schoolLevel !== config.schoolLevel) {
       const validClasses = CLASS_OPTIONS[newConfig.schoolLevel] || [];
@@ -342,7 +345,8 @@ export default function App() {
               level: config.schoolLevel,
               classLevel: config.classLevel,
               subjectName: config.subjectName,
-              enableAiCompetency: config.enableAiCompetency
+              enableAiCompetency: config.enableAiCompetency,
+              lessonType: config.lessonType
             },
             refText,
             textbookText,
@@ -424,7 +428,8 @@ export default function App() {
           level: config.schoolLevel,
           classLevel: config.classLevel,
           subjectName: config.subjectName,
-          enableAiCompetency: config.enableAiCompetency
+          enableAiCompetency: config.enableAiCompetency,
+          lessonType: config.lessonType
         },
         refText,
         textbookText,
@@ -614,6 +619,57 @@ export default function App() {
         {/* Configuration Section */}
         <section className="space-y-8">
           <div className="space-y-8">
+            {/* Lesson Type Selector — PHÍA TRÊN phần 1 */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 }}
+              className="card-3d space-y-4"
+            >
+              <div className="flex items-center gap-3 mb-1">
+                <div className="badge-3d" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
+                  <BookOpen className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black bg-gradient-to-r from-violet-600 to-purple-500 bg-clip-text text-transparent">Chọn loại giáo án</h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Chọn định dạng giáo án phù hợp với yêu cầu</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {LESSON_TYPES.map((type) => (
+                  <button
+                    key={type.id}
+                    onClick={() => saveConfig({ lessonType: type.id })}
+                    className={cn(
+                      "relative p-4 rounded-2xl border-2 text-left transition-all group hover:shadow-md",
+                      config.lessonType === type.id
+                        ? type.color === 'teal'
+                          ? "border-teal-500 bg-teal-50 dark:bg-teal-900/20 shadow-sm shadow-teal-200 dark:shadow-teal-900/40"
+                          : type.color === 'violet'
+                          ? "border-violet-500 bg-violet-50 dark:bg-violet-900/20 shadow-sm shadow-violet-200 dark:shadow-violet-900/40"
+                          : "border-amber-500 bg-amber-50 dark:bg-amber-900/20 shadow-sm shadow-amber-200 dark:shadow-amber-900/40"
+                        : "border-gray-100 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-600 bg-white dark:bg-gray-900"
+                    )}
+                  >
+                    {config.lessonType === type.id && (
+                      <div className="absolute top-3 right-3">
+                        <CheckCircle2 className={cn(
+                          "w-5 h-5",
+                          type.color === 'teal' ? "text-teal-600" :
+                          type.color === 'violet' ? "text-violet-600" :
+                          "text-amber-600"
+                        )} />
+                      </div>
+                    )}
+                    <div className="text-2xl mb-2">{type.icon}</div>
+                    <h4 className="font-bold text-gray-900 dark:text-white text-sm leading-tight mb-1">{type.name}</h4>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{type.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+
             {/* Step 1: Upload */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
