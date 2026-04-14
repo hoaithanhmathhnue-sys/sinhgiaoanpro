@@ -10,10 +10,11 @@ interface ApiKeyModalProps {
   initialKey: string;
   selectedModel: string;
   onModelSelect: (id: string) => void;
+  forceOpen?: boolean; // Không cho đóng khi chưa có key
 }
 
 export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
-  isOpen, onClose, onSave, initialKey, selectedModel, onModelSelect
+  isOpen, onClose, onSave, initialKey, selectedModel, onModelSelect, forceOpen
 }) => {
   const [key, setKey] = useState(initialKey);
 
@@ -38,9 +39,11 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               <Key className="w-5 h-5 text-teal-600" />
               Cài đặt
             </h3>
-            <button onClick={onClose} className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
-              <X className="w-5 h-5" />
-            </button>
+            {!forceOpen && (
+              <button onClick={onClose} className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            )}
           </div>
 
           <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
@@ -56,13 +59,14 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 <div className="text-sm text-blue-800 dark:text-blue-300">
                   <p className="font-medium mb-1">Bạn chưa có API Key?</p>
                   <a
-                    href="https://aistudio.google.com/app/apikey"
+                    href="https://aistudio.google.com/api-keys"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-1 underline hover:text-blue-700"
                   >
-                    Lấy key miễn phí tại đây <ExternalLink className="w-3 h-3" />
+                    Lấy key miễn phí tại aistudio.google.com <ExternalLink className="w-3 h-3" />
                   </a>
+                  <p className="mt-2 text-xs text-blue-600 dark:text-blue-400">💡 Nếu hết quota, lấy API key từ Gmail khác hoặc chờ đến ngày mai.</p>
                 </div>
               </div>
 
@@ -98,12 +102,14 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 
           {/* Footer */}
           <div className="p-6 bg-gray-50 dark:bg-gray-900/50 border-t border-gray-100 dark:border-gray-700 flex gap-3">
-            <button
-              onClick={onClose}
-              className="flex-1 px-4 py-2.5 rounded-xl font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors"
-            >
-              Hủy
-            </button>
+            {!forceOpen && (
+              <button
+                onClick={onClose}
+                className="flex-1 px-4 py-2.5 rounded-xl font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors"
+              >
+                Hủy
+              </button>
+            )}
             <button
               onClick={() => {
                 onSave(key);

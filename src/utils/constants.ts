@@ -1,9 +1,10 @@
 export const APP_NAME = "TRỢ LÝ TẠO GIÁO ÁN";
 
 export const MODELS = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Cân bằng, nhanh chóng' },
-  { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash', desc: 'Hiệu năng cao nhất' },
-  { id: 'gemini-2.5-flash-lite-preview', name: 'Gemini 2.5 Flash Lite', desc: 'Tiết kiệm, ổn định' },
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Nhanh, ổn định — mặc định' },
+  { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash', desc: 'Hiệu năng frontier-class, reasoning mạnh' },
+  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', desc: 'Tiết kiệm, ổn định (thay Flash Lite)' },
+  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', desc: 'Chất lượng cao nhất (bản trả phí)' },
 ];
 
 export const DEFAULT_MODEL = 'gemini-2.5-flash';

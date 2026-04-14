@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { LessonInfo } from "../types";
 import { MODELS, LESSON_STRUCTURE_PROMPT } from "../utils/constants";
+import { formatAIContentForPrompt } from "../data/aiCompetencyDB";
 
 const FALLBACK_MODELS = MODELS.map(m => m.id);
 
@@ -35,15 +36,26 @@ export class GeminiService {
           lastError = err;
           const message = err?.message || '';
 
+          // If API key invalid, stop immediately
+          if (message.includes('403') || message.includes('API key not valid') || message.includes('PERMISSION_DENIED')) {
+            throw new Error('API Key không hợp lệ. Vui lòng kiểm tra lại API Key trong phần Cài đặt.');
+          }
+
+          // If model not found (404), try next model immediately
+          if (message.includes('404') || message.includes('NOT_FOUND') || message.includes('not found')) {
+            console.warn(`Model ${model} không tồn tại (404), chuyển sang model khác...`);
+            break;
+          }
+
           // If quota exhausted, try next model immediately
           if (message.includes('429') || message.includes('quota') || message.includes('RESOURCE_EXHAUSTED')) {
-            console.warn(`Model ${model} quota exhausted, trying next...`);
+            console.warn(`Model ${model} hết quota, chuyển sang model khác...`);
             break;
           }
 
           // Other errors: retry with same model
           if (attempt < maxRetries) {
-            console.warn(`Retry ${attempt + 1} for model ${model}:`, message);
+            console.warn(`Thử lại lần ${attempt + 1} cho model ${model}:`, message);
             await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
           }
         }
@@ -51,6 +63,23 @@ export class GeminiService {
     }
 
     throw lastError || new Error("Tất cả model đều lỗi. Vui lòng kiểm tra API key hoặc thử lại sau.");
+  }
+
+  /**
+   * Format user-friendly error messages
+   */
+  private formatError(err: any): string {
+    const message = err?.message || '';
+    if (message.includes('429') || message.includes('quota') || message.includes('RESOURCE_EXHAUSTED')) {
+      return 'API Key đã hết quota hôm nay. Bạn có thể:\n• Lấy API key từ tài khoản Gmail khác tại https://aistudio.google.com/api-keys\n• Hoặc chờ đến ngày mai để dùng tiếp.';
+    }
+    if (message.includes('403') || message.includes('PERMISSION_DENIED')) {
+      return 'API Key không hợp lệ. Vui lòng kiểm tra lại trong phần Cài đặt.';
+    }
+    if (message.includes('404') || message.includes('NOT_FOUND')) {
+      return 'Model AI không khả dụng. Hệ thống đang tự động chuyển sang model khác.';
+    }
+    return message || 'Đã có lỗi xảy ra. Vui lòng thử lại.';
   }
 
   /**
@@ -232,14 +261,46 @@ ${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
   + Dùng \\frac{}{} cho phân số, \\sqrt{} cho căn, ^{} cho mũ, _{} cho chỉ số, \\alpha \\beta \\pi cho ký hiệu Hy Lạp
   + KHÔNG viết công thức dạng text thô (ví dụ: KHÔNG viết "x^2" mà phải viết "$x^{2}$")
 - Năng lực đặc thù phải PHÙ HỢP với môn ${subjectLabel} (KHÔNG dùng năng lực của môn khác)
-${schoolInfo.enableAiCompetency ? `
-🤖 NĂNG LỰC AI & CNTT (BẮT BUỘC LỒNG GHÉP):
-- Tích hợp hoạt động sử dụng công cụ AI (ChatGPT, Gemini, Copilot...) hỗ trợ học tập môn ${subjectLabel}
-- Hướng dẫn HS sử dụng AI có trách nhiệm, biết phản biện kết quả AI đưa ra
+${schoolInfo.enableAiCompetency ? (() => {
+  // Parse grade from classLevel (e.g. "Lớp 7" → 7, "Lớp 10" → 10)
+  const gradeMatch = (schoolInfo.classLevel || '').match(/(\d+)/);
+  const grade = gradeMatch ? parseInt(gradeMatch[1]) : 0;
+  const aiFrameworkData = grade > 0 ? formatAIContentForPrompt(grade, subjectLabel) : '';
+  return `
+🤖 NĂNG LỰC TRÍ TUỆ NHÂN TẠO (AI) - TÍCH HỢP VÀO GIÁO ÁN (Theo QĐ 3439/QĐ-BGDĐT):
+
+${aiFrameworkData}
+
+📋 CÁCH TÍCH HỢP NĂNG LỰC AI VÀO GIÁO ÁN:
+
+═══════════════════════════════════════════════════════════
+📍 VỊ TRÍ 1: PHẦN I. MỤC TIÊU (Năng lực AI NGAY SAU Năng lực số)
+═══════════════════════════════════════════════════════════
+- Trong phần I. MỤC TIÊU, SAU mục NLS (nếu có), thêm:
+  - Năng lực trí tuệ nhân tạo (AI) (Theo QĐ 3439/QĐ-BGDĐT):
+    + [Mã chủ đề]: Nội dung năng lực AI cụ thể cho lớp ${grade > 0 ? grade : schoolInfo.classLevel || ''}
+
+- VÍ DỤ ĐÚNG:
+  - Năng lực trí tuệ nhân tạo (AI) (Theo QĐ 3439/QĐ-BGDĐT):
+    + [A1] Tính chủ động của con người: (nội dung cụ thể phù hợp bài học)
+    + [C2] Ứng dụng AI trong học tập: (nội dung cụ thể phù hợp bài học)
+
+═══════════════════════════════════════════════════════════
+📍 VỊ TRÍ 2: CÁC HOẠT ĐỘNG DẠY HỌC (PHÂN BỔ ĐỀU)
+═══════════════════════════════════════════════════════════
+- NLS và NL AI nên được phân bổ vào CÁC HOẠT ĐỘNG KHÁC NHAU
+- KHÔNG đặt NL AI ngay sau NLS trong cùng một hoạt động
+- Phân bổ đều: Nếu NLS ở Hoạt động 2, thì NL AI ở Hoạt động 3 hoặc 4
+
+📝 QUY TẮC:
+- Chỉ tích hợp 2-3 nội dung AI phù hợp nhất với nội dung bài học
+- Hoạt động AI phải thực tế, khả thi trong điều kiện trường học Việt Nam
+- Hướng dẫn HS sử dụng AI có trách nhiệm, biết phản biện kết quả AI
 - Đề xuất phần mềm, ứng dụng CNTT phù hợp với nội dung bài dạy
-- Khai thác AI để tìm kiếm tài liệu, giải bài tập, sáng tạo nội dung
 - Lưu ý đạo đức sử dụng AI trong học tập (không gian lận, trích dẫn nguồn)
-` : ''}
+- Năng lực AI phải đúng theo nội dung QĐ3439 cho lớp đang soạn
+`;
+})() : ''}
 ${teachingMethodsPrompt || ''}
 ${competenciesPrompt || ''}
 

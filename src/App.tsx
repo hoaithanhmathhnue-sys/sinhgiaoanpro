@@ -17,7 +17,9 @@ import {
   ListChecks,
   SquareCheck,
   Square,
-  BookOpen
+  BookOpen,
+  RefreshCw,
+  RotateCcw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'sonner';
@@ -34,7 +36,7 @@ import { parseFileAdvanced, parseFile } from './services/fileParser';
 import { downloadAllAsZip } from './services/zipService';
 
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
-import { DEFAULT_MODEL, APP_NAME } from './utils/constants';
+import { DEFAULT_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/constants';
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
@@ -69,7 +71,9 @@ export default function App() {
   ]);
 
   const [lessons, setLessons] = useState<GeneratedLesson[]>([]);
-  const [sampleStructure, setSampleStructure] = useState('');
+  const [sampleStructure, setSampleStructure] = useState(() => {
+    return sessionStorage.getItem('sample_structure') || '';
+  });
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSuggesting, setIsSuggesting] = useState(false);
 
@@ -120,6 +124,13 @@ export default function App() {
       document.documentElement.classList.remove('dark');
     }
   }, [isDarkMode]);
+
+  // Tự động mở modal bắt buộc nhập API key khi chưa có (LỆNH.md mục 2)
+  useEffect(() => {
+    if (!config.apiKey) {
+      setIsApiModalOpen(true);
+    }
+  }, []);
 
   const saveConfig = (newConfig: Partial<AppConfig>) => {
     const updated = { ...config, ...newConfig };
@@ -189,7 +200,13 @@ export default function App() {
     }
 
     setIsGenerating(true);
-    setLessons([]);
+    // KHÔNG xóa lessons cũ — giữ lại kết quả đã sinh trước đó
+    // Chỉ reset steps
+    setSteps([
+      { id: 'analyze-sample', label: 'Phân tích cấu trúc mẫu', status: 'idle' },
+      { id: 'extract-schedule', label: 'Trích xuất kế hoạch dạy', status: 'idle' },
+      { id: 'generate-content', label: 'Sinh nội dung giáo án', status: 'idle' }
+    ]);
     const gemini = new GeminiService(config.apiKey, config.model);
 
     // Check for valid manual entries
@@ -205,6 +222,7 @@ export default function App() {
       const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
       const structure = await gemini.analyzeSample(sampleText, sampleImageData);
       setSampleStructure(structure);
+      sessionStorage.setItem('sample_structure', structure);
       updateStep('analyze-sample', 'completed');
 
       let schedule: LessonInfo[];
@@ -371,8 +389,15 @@ export default function App() {
   };
 
   const regenerateLesson = async (index: number) => {
+    if (!config.apiKey) {
+      setIsApiModalOpen(true);
+      return;
+    }
     const gemini = new GeminiService(config.apiKey, config.model);
     const lesson = lessons[index];
+    
+    // Fallback: nếu sampleStructure rỗng, dùng cấu trúc chuẩn mặc định
+    const structureToUse = sampleStructure || sessionStorage.getItem('sample_structure') || LESSON_STRUCTURE_PROMPT;
     
     setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, status: 'generating' } : l));
     
@@ -390,7 +415,7 @@ export default function App() {
 
       const content = await gemini.generateLesson(
         lesson.info,
-        sampleStructure,
+        structureToUse,
         { 
           school: config.schoolName, 
           dept: config.departmentName, 
@@ -408,11 +433,115 @@ export default function App() {
       );
       
       setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, content, status: 'completed' } : l));
-      toast.success(`Đã soạn lại tiết ${lesson.info.tiet}`);
-    } catch (err) {
+      toast.success(`Đã soạn lại tiết ${lesson.info.tiet || lesson.info.noi_dung}`);
+    } catch (err: any) {
       setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, status: 'error' } : l));
-      toast.error(`Lỗi khi soạn lại tiết ${lesson.info.tiet}`);
+      toast.error(`Lỗi khi soạn lại: ${err.message || 'Không xác định'}`);
     }
+  };
+
+  // Hàm retry từng step riêng lẻ
+  const retryStep = async (stepId: string) => {
+    if (!config.apiKey) {
+      setIsApiModalOpen(true);
+      return;
+    }
+    const gemini = new GeminiService(config.apiKey, config.model);
+
+    if (stepId === 'analyze-sample') {
+      if (!sampleFile) {
+        toast.error('Vui lòng tải lên giáo án mẫu trước!');
+        return;
+      }
+      setIsGenerating(true);
+      updateStep('analyze-sample', 'processing');
+      try {
+        const sampleResult = await parseFileAdvanced(sampleFile);
+        const sampleText = sampleResult.type === 'text' ? (sampleResult.text || '') : '';
+        const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
+        const structure = await gemini.analyzeSample(sampleText, sampleImageData);
+        setSampleStructure(structure);
+        sessionStorage.setItem('sample_structure', structure);
+        updateStep('analyze-sample', 'completed');
+        toast.success('Phân tích cấu trúc mẫu thành công!');
+      } catch (err: any) {
+        updateStep('analyze-sample', 'error', err.message);
+        toast.error('Lỗi phân tích: ' + (err.message || 'Không xác định'));
+      } finally {
+        setIsGenerating(false);
+      }
+    } else if (stepId === 'extract-schedule') {
+      const validManualEntries = manualEntries.filter(e =>
+        e.loai === 'bai' ? (e.tenBai?.trim()) : (e.tiet?.trim())
+      );
+      if (!scheduleFile && validManualEntries.length === 0) {
+        toast.error('Vui lòng tải file kế hoạch hoặc khai báo tiết học!');
+        return;
+      }
+      setIsGenerating(true);
+      updateStep('extract-schedule', 'processing');
+      try {
+        let schedule: LessonInfo[];
+        if (validManualEntries.length > 0) {
+          schedule = validManualEntries.map((entry) => {
+            if (entry.loai === 'bai') {
+              const thoiLuong = parseInt(entry.thoiLuong) || 2;
+              return [{
+                tiet: 0, tuan: 0, ngay_day: '',
+                noi_dung: entry.tenBai.trim() || entry.noiDung.trim() || 'Bài học',
+                ghi_chu: [
+                  entry.noiDung?.trim() ? `Nội dung chi tiết: ${entry.noiDung}` : '',
+                  `SOẠN THEO BÀI | THỜI LƯỢNG: ${thoiLuong} tiết`,
+                ].filter(Boolean).join(' | '),
+              }];
+            } else {
+              const tietParts = entry.tiet.split(/[,;\s]+/).filter(Boolean);
+              return tietParts.map((t, i) => ({
+                tiet: parseInt(t) || (i + 1), tuan: 0, ngay_day: '',
+                noi_dung: entry.noiDung?.trim() || `Tiết ${t}`,
+                ghi_chu: entry.chuDe?.trim() ? `Chủ đề: ${entry.chuDe}` : '',
+              }));
+            }
+          }).flat();
+        } else {
+          const schedResult = await parseFileAdvanced(scheduleFile!);
+          const schedText = schedResult.type === 'text' ? (schedResult.text || '') : '';
+          const schedImageData = schedResult.type === 'image' ? schedResult.imageData : undefined;
+          schedule = await gemini.extractSchedule(schedText, schedImageData);
+        }
+        if (schedule.length === 0) throw new Error('Không tìm thấy tiết dạy nào.');
+        setExtractedLessons(schedule);
+        setSelectedLessonIndices(new Set(schedule.map((_, i) => i)));
+        setShowLessonSelector(true);
+        updateStep('extract-schedule', 'completed');
+        toast.success(`Đã tìm thấy ${schedule.length} tiết dạy.`);
+      } catch (err: any) {
+        updateStep('extract-schedule', 'error', err.message);
+        toast.error('Lỗi trích xuất: ' + (err.message || 'Không xác định'));
+      } finally {
+        setIsGenerating(false);
+      }
+    }
+  };
+
+  // Hàm reset toàn bộ — làm mới từ đầu
+  const resetAll = () => {
+    if (lessons.length > 0 || extractedLessons.length > 0) {
+      const confirmed = window.confirm('Bạn có chắc muốn làm mới từ đầu?\n\nTất cả giáo án đã sinh và kết quả phân tích sẽ bị xóa.');
+      if (!confirmed) return;
+    }
+    setLessons([]);
+    setExtractedLessons([]);
+    setSelectedLessonIndices(new Set());
+    setShowLessonSelector(false);
+    setSampleStructure('');
+    sessionStorage.removeItem('sample_structure');
+    setSteps([
+      { id: 'analyze-sample', label: 'Phân tích cấu trúc mẫu', status: 'idle' },
+      { id: 'extract-schedule', label: 'Trích xuất kế hoạch dạy', status: 'idle' },
+      { id: 'generate-content', label: 'Sinh nội dung giáo án', status: 'idle' }
+    ]);
+    toast.success('Đã làm mới từ đầu.');
   };
 
   return (
@@ -437,24 +566,22 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            {!config.apiKey && (
-              <span className="text-xs font-bold text-red-500 animate-pulse hidden md:block mr-2">
-                ⚠️ Cần nhập API Key
+            <button 
+              onClick={() => setIsApiModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors group"
+              title="Cài đặt API Key & Model"
+            >
+              <Settings className="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-red-500" />
+              <span className="text-xs font-bold text-red-500 hidden sm:inline">
+                Lấy API key để sử dụng app
               </span>
-            )}
+            </button>
             <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
               className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-500 dark:text-gray-400"
               title={isDarkMode ? 'Chế độ sáng' : 'Chế độ tối'}
             >
               {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-            </button>
-            <button 
-              onClick={() => setIsApiModalOpen(true)}
-              className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-500 dark:text-gray-400"
-              title="Cài đặt"
-            >
-              <Settings className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -643,8 +770,8 @@ export default function App() {
               {/* Toggle năng lực AI */}
               <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
                 <div className="space-y-0.5">
-                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực AI vào giáo án</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp năng lực ứng dụng CNTT & AI vào các hoạt động dạy học</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực trí tuệ nhân tạo (AI) vào giáo án</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp năng lực AI theo QĐ 3439/QĐ-BGDĐT — tra cứu chính xác theo lớp và môn học</p>
                 </div>
                 <button
                   type="button"
@@ -794,33 +921,59 @@ export default function App() {
                         </p>
                       )}
                       {step.status === 'error' && (
-                        <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
-                          <AlertCircle className="w-3 h-3" />
-                          {step.error}
-                        </p>
+                        <div className="mt-1">
+                          <p className="text-xs text-red-500 flex items-center gap-1">
+                            <AlertCircle className="w-3 h-3 shrink-0" />
+                            <span className="break-all">{step.error}</span>
+                          </p>
+                          {step.id !== 'generate-content' && (
+                            <button
+                              onClick={() => retryStep(step.id)}
+                              disabled={isGenerating}
+                              className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors disabled:opacity-50"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Thử lại bước này
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
 
-              <button 
-                onClick={startGeneration}
-                disabled={isGenerating || showLessonSelector || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
-                className="btn-3d btn-3d-teal w-full mt-4"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Đang xử lý...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-5 h-5" />
-                    Phân tích cấu trúc giáo án
-                  </>
+              <div className="flex gap-3 mt-4">
+                <button 
+                  onClick={startGeneration}
+                  disabled={isGenerating || showLessonSelector || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
+                  className="btn-3d btn-3d-teal flex-1"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Đang xử lý...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-5 h-5" />
+                      Phân tích cấu trúc giáo án
+                    </>
+                  )}
+                </button>
+
+                {(lessons.length > 0 || extractedLessons.length > 0 || steps.some(s => s.status !== 'idle')) && (
+                  <button
+                    onClick={resetAll}
+                    disabled={isGenerating}
+                    className="flex items-center gap-2 px-4 py-3 rounded-2xl border-2 border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 font-bold hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 transition-all"
+                    title="Làm mới từ đầu — xóa tất cả kết quả"
+                  >
+                    <RefreshCw className="w-5 h-5" />
+                    <span className="hidden sm:inline">Làm mới</span>
+                  </button>
                 )}
-              </button>
+              </div>
             </motion.div>
           </div>
         </section>
@@ -962,6 +1115,7 @@ export default function App() {
         initialKey={config.apiKey}
         selectedModel={config.model}
         onModelSelect={(id) => saveConfig({ model: id })}
+        forceOpen={!config.apiKey}
       />
     </div>
   );
