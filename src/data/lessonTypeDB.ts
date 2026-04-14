@@ -25,7 +25,7 @@ export const LESSON_TYPES: LessonTypeInfo[] = [
   },
   {
     id: 'ncbh',
-    name: 'SOẠN KẾ HOẠCH NGHIÊN CỨU BÀI HỌC',
+    name: 'SOẠN KẾ HOẠCH NCBH',
     shortName: 'NCBH',
     desc: 'Nghiên cứu bài học (Lesson Study) — có biên bản họp & phản tư',
     icon: '🔬',
