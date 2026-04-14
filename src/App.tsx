@@ -86,6 +86,10 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [pendingLessonType, setPendingLessonType] = useState<LessonType | null>(null);
+  const [pendingAction, setPendingAction] = useState<'select' | 'generate'>('select');
+  const [freeUsageCount, setFreeUsageCount] = useState(() => {
+    return parseInt(localStorage.getItem('free_usage_count') || '0', 10);
+  });
   
   const [sampleFile, setSampleFile] = useState<File | null>(null);
   const [scheduleFile, setScheduleFile] = useState<File | null>(null);
@@ -237,10 +241,12 @@ export default function App() {
     }
   };
 
-  // Handle lesson type selection — NCBH & STEM require login
+  // Handle lesson type selection
   const handleLessonTypeClick = (typeId: LessonType) => {
+    // NCBH & STEM always require login
     if ((typeId === 'ncbh' || typeId === 'stem') && !isPremiumLoggedIn) {
       setPendingLessonType(typeId);
+      setPendingAction('select');
       setLoginError('');
       setLoginUsername('');
       setLoginPassword('');
@@ -248,6 +254,25 @@ export default function App() {
       return;
     }
     saveConfig({ lessonType: typeId });
+  };
+
+  // Check if login is required before generating
+  const needsLoginToGenerate = (): boolean => {
+    if (isPremiumLoggedIn) return false;
+    // Standard: 1 free use, then require login
+    if (config.lessonType === 'standard' && freeUsageCount >= 1) return true;
+    // NCBH & STEM: always require (handled in handleLessonTypeClick, but double-check)
+    if (config.lessonType === 'ncbh' || config.lessonType === 'stem') return true;
+    return false;
+  };
+
+  const showLoginForGenerate = () => {
+    setPendingLessonType(config.lessonType as LessonType);
+    setPendingAction('generate');
+    setLoginError('');
+    setLoginUsername('');
+    setLoginPassword('');
+    setShowLoginModal(true);
   };
 
   // Handle premium login
@@ -260,10 +285,10 @@ export default function App() {
       sessionStorage.setItem('premium_user', JSON.stringify(account));
       setShowLoginModal(false);
       setLoginError('');
-      if (pendingLessonType) {
+      if (pendingLessonType && pendingAction === 'select') {
         saveConfig({ lessonType: pendingLessonType });
-        setPendingLessonType(null);
       }
+      setPendingLessonType(null);
       toast.success(`Đăng nhập thành công! Xin chào ${account.name}`);
     } else {
       setLoginError('Tên đăng nhập hoặc mật khẩu không đúng.');
@@ -297,6 +322,11 @@ export default function App() {
   const startGeneration = async () => {
     if (!config.apiKey) {
       setIsApiModalOpen(true);
+      return;
+    }
+    // Check login requirement
+    if (needsLoginToGenerate()) {
+      showLoginForGenerate();
       return;
     }
     const hasManualEntries = manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim());
@@ -474,6 +504,12 @@ export default function App() {
       }
 
       updateStep('generate-content', 'completed');
+      // Increment free usage counter for standard type
+      if (!isPremiumLoggedIn && config.lessonType === 'standard') {
+        const newCount = freeUsageCount + 1;
+        setFreeUsageCount(newCount);
+        localStorage.setItem('free_usage_count', String(newCount));
+      }
       toast.success("Đã hoàn thành soạn thảo toàn bộ giáo án!");
     } catch (err: any) {
       console.error(err);
@@ -945,8 +981,14 @@ export default function App() {
                     <div className="text-2xl mb-2">{type.icon}</div>
                     <div className="flex items-center gap-1.5">
                       <h4 className="font-bold text-gray-900 dark:text-white text-sm leading-tight">{type.name}</h4>
-                      {(type.id === 'ncbh' || type.id === 'stem') && !isPremiumLoggedIn && (
-                        <Lock className="w-3.5 h-3.5 text-gray-400" />
+                      {!isPremiumLoggedIn && (
+                        (type.id === 'ncbh' || type.id === 'stem') ? (
+                          <Lock className="w-3.5 h-3.5 text-gray-400" />
+                        ) : type.id === 'standard' && freeUsageCount >= 1 ? (
+                          <Lock className="w-3.5 h-3.5 text-amber-400" />
+                        ) : type.id === 'standard' && freeUsageCount === 0 ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-green-100 dark:bg-green-900/30 text-green-600 font-bold">Dùng thử</span>
+                        ) : null
                       )}
                     </div>
                     <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mt-1">{type.desc}</p>
@@ -1591,7 +1633,14 @@ export default function App() {
               <div className="p-6 space-y-4">
                 <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 rounded-xl">
                   <p className="text-xs text-amber-700 dark:text-amber-300">
-                    🔒 Tính năng <strong>{pendingLessonType === 'ncbh' ? 'SOẠN KẾ HOẠCH NCBH' : 'SOẠN KHBD STEM'}</strong> yêu cầu đăng nhập. Vui lòng nhập tài khoản được cấp.
+                    🔒 {pendingAction === 'generate' && pendingLessonType === 'standard' 
+                      ? 'Bạn đã sử dụng hết lượt dùng thử miễn phí. '
+                      : `Tính năng ${pendingLessonType === 'ncbh' ? 'SOẠN KẾ HOẠCH NCBH' : pendingLessonType === 'stem' ? 'SOẠN KHBD STEM' : 'SOẠN KHBD 5512'} `
+                    }
+                    {pendingAction === 'generate' && pendingLessonType === 'standard'
+                      ? 'Vui lòng đăng nhập để tiếp tục sử dụng.'
+                      : 'yêu cầu đăng nhập. Vui lòng nhập tài khoản được cấp.'
+                    }
                   </p>
                 </div>
 
