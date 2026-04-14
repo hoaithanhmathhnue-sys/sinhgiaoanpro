@@ -263,6 +263,8 @@ ${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
 - TUYỆT ĐỐI KHÔNG dùng HTML tags (<p>, <b>, <font>, <br>, <table>, <tr>, <td>...). CHỈ dùng markdown thuần.
+- TUYỆT ĐỐI KHÔNG in mã nội bộ, mã trích dẫn hệ thống vào giáo án. Cấm các mã dạng: THPT_NL_CHUNG_xx, THPT_PC_xx, THCS_NL_xx, TH_PC_xx, [A1], [C2], (Theo QĐ 3439/QĐ-BGDĐT), YCCD, v.v. Chỉ viết NỘI DUNG bằng ngôn ngữ tự nhiên.
+- TUYỆT ĐỐI KHÔNG dùng dấu gạch ngang "------" hay "--------" làm nội dung ô bảng hoặc placeholder. Nếu ô bảng chưa có dữ liệu, viết nội dung mẫu cụ thể hoặc để trống.
 - Các công thức toán học, vật lý, hóa học PHẢI viết bằng cú pháp LaTeX chuẩn:
   + Công thức inline (trong dòng văn bản): dùng $...$ ví dụ: $\\frac{1}{2}mv^2$, $\\sqrt{x^2+y^2}$, $a^2 + b^2 = c^2$
   + Công thức hiển thị riêng dòng: dùng $$...$$ ví dụ: $$F = ma$$, $$E = mc^2$$
@@ -328,8 +330,27 @@ ${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}`;
         contents: [{ parts: [{ text: prompt }] }],
       });
 
-      return response.text || "";
+      return this.cleanGeneratedContent(response.text || "");
     });
+  }
+
+  /**
+   * Post-process: loại bỏ mã nội bộ, dấu gạch ngang thừa, trích dẫn hệ thống
+   */
+  private cleanGeneratedContent(content: string): string {
+    return content
+      // Loại bỏ mã ID nội bộ: (THPT_NL_CHUNG_03), (THPT_PC_CHAM_CHI), etc.
+      .replace(/\s*\((?:THPT|THCS|TH)_(?:NL|PC|NLS)[A-Z0-9_]*\)/g, '')
+      // Loại bỏ mã [A1], [C2], [B3] etc. (mã AI competency)
+      .replace(/\s*\[[A-Z]\d+\]\s*/g, ' ')
+      // Loại bỏ (Theo QĐ 3439/QĐ-BGDĐT) và tương tự
+      .replace(/\s*\(Theo QĐ \d+\/QĐ-BGDĐT\)/g, '')
+      // Loại bỏ dãy dấu gạch ngang dài trong ô bảng (>= 3 dấu gạch liên tiếp)
+      .replace(/\|\s*-{3,}\s*/g, '| ')
+      .replace(/-{4,}/g, '')
+      // Clean up khoảng trắng thừa
+      .replace(/ {3,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n');
   }
 
   /**
