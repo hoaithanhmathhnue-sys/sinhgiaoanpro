@@ -11,6 +11,8 @@ export interface AccountInfo {
 
 export const PREMIUM_ACCOUNTS: AccountInfo[] = [
   { username: "duonghangdtntls@gmail.com", password: "SKKN100", name: "GV" },
+  { username: "nguyenthuybicthu1979@gmail.com", password: "SKKN100", name: "GV" },
+  { username: "VIPKIMCUONG", password: "123456", name: "GV" },
 ];
 
 /**
