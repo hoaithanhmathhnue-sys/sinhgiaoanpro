@@ -6,11 +6,65 @@ import { LessonType, getStructurePromptForType, getTypeSpecificInstructions } fr
 
 const FALLBACK_MODELS = MODELS.map(m => m.id);
 
+export type ApiErrorType = 'INVALID_API_KEY' | 'QUOTA_EXCEEDED' | 'MODEL_OVERLOADED' | 'NOT_FOUND' | 'UNKNOWN';
+
+export const parseApiError = (error: any): ApiErrorType => {
+  const message = error?.message || error?.toString() || '';
+  const serialized = JSON.stringify(error) || '';
+
+  // Auth/Key errors: 401, 403, API_KEY_INVALID, PERMISSION_DENIED
+  if (
+    serialized.includes('401') ||
+    serialized.includes('403') ||
+    message.includes('API_KEY_INVALID') ||
+    message.includes('API key not valid') ||
+    message.includes('PERMISSION_DENIED')
+  ) {
+    return 'INVALID_API_KEY';
+  }
+
+  // Quota errors: 429, RESOURCE_EXHAUSTED
+  if (
+    serialized.includes('429') ||
+    message.includes('RESOURCE_EXHAUSTED') ||
+    message.toLowerCase().includes('quota')
+  ) {
+    return 'QUOTA_EXCEEDED';
+  }
+
+  // Model overloaded/unavailable: 503, UNAVAILABLE, high demand, overloaded, try again later, 500 INTERNAL, 504 DEADLINE_EXCEEDED
+  if (
+    serialized.includes('503') ||
+    serialized.includes('500') ||
+    serialized.includes('504') ||
+    message.includes('UNAVAILABLE') ||
+    message.includes('INTERNAL') ||
+    message.includes('DEADLINE_EXCEEDED') ||
+    message.toLowerCase().includes('high demand') ||
+    message.toLowerCase().includes('overloaded') ||
+    message.toLowerCase().includes('try again later') ||
+    message.toLowerCase().includes('temporarily unavailable')
+  ) {
+    return 'MODEL_OVERLOADED';
+  }
+
+  // Not found/deprecated: 404, NOT_FOUND
+  if (
+    serialized.includes('404') ||
+    message.includes('NOT_FOUND') ||
+    message.toLowerCase().includes('not found')
+  ) {
+    return 'NOT_FOUND';
+  }
+
+  return 'UNKNOWN';
+};
+
 export class GeminiService {
   private genAI: GoogleGenAI;
   private modelName: string;
 
-  constructor(apiKey: string, model: string = 'gemini-2.5-flash') {
+  constructor(apiKey: string, model: string = 'gemini-3.5-flash') {
     this.genAI = new GoogleGenAI({ apiKey });
     this.modelName = model;
   }
@@ -35,51 +89,75 @@ export class GeminiService {
           return await fn(model);
         } catch (err: any) {
           lastError = err;
-          const message = err?.message || '';
+          const errorType = parseApiError(err);
 
           // If API key invalid, stop immediately
-          if (message.includes('403') || message.includes('API key not valid') || message.includes('PERMISSION_DENIED')) {
-            throw new Error('API Key không hợp lệ. Vui lòng kiểm tra lại API Key trong phần Cài đặt.');
+          if (errorType === 'INVALID_API_KEY') {
+            throw new Error(this.formatError(err));
           }
 
           // If model not found (404), try next model immediately
-          if (message.includes('404') || message.includes('NOT_FOUND') || message.includes('not found')) {
-            console.warn(`Model ${model} không tồn tại (404), chuyển sang model khác...`);
+          if (errorType === 'NOT_FOUND') {
+            console.warn(`Model ${model} không tồn tại hoặc đã ngừng hoạt động (404), chuyển sang model khác...`);
             break;
           }
 
-          // If quota exhausted, try next model immediately
-          if (message.includes('429') || message.includes('quota') || message.includes('RESOURCE_EXHAUSTED')) {
-            console.warn(`Model ${model} hết quota, chuyển sang model khác...`);
+          // If quota exhausted (429), try next model immediately
+          if (errorType === 'QUOTA_EXCEEDED') {
+            console.warn(`Model ${model} hết quota hoặc vượt tần suất giới hạn (429), chuyển sang model khác...`);
             break;
           }
 
-          // Other errors: retry with same model
-          if (attempt < maxRetries) {
-            console.warn(`Thử lại lần ${attempt + 1} cho model ${model}:`, message);
-            await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+          // If model overloaded/unavailable, retry with same model if we have attempts left, else try next model
+          if (errorType === 'MODEL_OVERLOADED') {
+            console.warn(`Model ${model} đang quá tải hoặc tạm thời không khả dụng (MODEL_OVERLOADED).`);
+            if (attempt < maxRetries) {
+              console.warn(`Thử lại lần ${attempt + 1} cho model ${model} sau 1 giây...`);
+              await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+            } else {
+              console.warn(`Chuyển sang model dự phòng tiếp theo...`);
+              break;
+            }
+          } else {
+            // Other errors: retry if attempts left
+            if (attempt < maxRetries) {
+              console.warn(`Thử lại lần ${attempt + 1} cho model ${model} do lỗi khác:`, err?.message || err);
+              await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+            }
           }
         }
       }
     }
 
-    throw lastError || new Error("Tất cả model đều lỗi. Vui lòng kiểm tra API key hoặc thử lại sau.");
+    throw new Error(this.formatError(lastError));
   }
 
   /**
    * Format user-friendly error messages
    */
   private formatError(err: any): string {
-    const message = err?.message || '';
-    if (message.includes('429') || message.includes('quota') || message.includes('RESOURCE_EXHAUSTED')) {
-      return 'API Key đã hết quota hôm nay. Bạn có thể:\n• Lấy API key từ tài khoản Gmail khác tại https://aistudio.google.com/api-keys\n• Hoặc chờ đến ngày mai để dùng tiếp.';
+    const errorType = parseApiError(err);
+    const message = err?.message || err?.toString() || '';
+
+    if (errorType === 'INVALID_API_KEY') {
+      if (message.includes('PERMISSION_DENIED') || message.includes('403')) {
+        return 'API key không có quyền truy cập Gemini API. Hãy tạo auth key mới trong Google AI Studio.';
+      }
+      return 'API Key không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong phần Cài đặt.';
     }
-    if (message.includes('403') || message.includes('PERMISSION_DENIED')) {
-      return 'API Key không hợp lệ. Vui lòng kiểm tra lại trong phần Cài đặt.';
+
+    if (errorType === 'QUOTA_EXCEEDED') {
+      return 'Đã hết quota hoặc vượt giới hạn tốc độ API. Vui lòng đợi một lúc rồi thử lại.';
     }
-    if (message.includes('404') || message.includes('NOT_FOUND')) {
-      return 'Model AI không khả dụng. Hệ thống đang tự động chuyển sang model khác.';
+
+    if (errorType === 'MODEL_OVERLOADED') {
+      return 'Model Google đang quá tải hoặc tạm thời không khả dụng. App đang thử model dự phòng.';
     }
+
+    if (errorType === 'NOT_FOUND') {
+      return 'Model AI không khả dụng hoặc đã ngừng hoạt động. Hệ thống đang tự động chuyển sang model khác.';
+    }
+
     return message || 'Đã có lỗi xảy ra. Vui lòng thử lại.';
   }
 

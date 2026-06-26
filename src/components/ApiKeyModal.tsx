@@ -59,7 +59,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 <div className="text-sm text-blue-800 dark:text-blue-300">
                   <p className="font-medium mb-1">Bạn chưa có API Key?</p>
                   <a
-                    href="https://aistudio.google.com/api-keys"
+                    href="https://aistudio.google.com/apikey"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-1 underline hover:text-blue-700"
@@ -78,7 +78,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                   type="password"
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
-                  placeholder="AIzaSy..."
+                  placeholder="AIzaSy... hoặc AQ..."
                   className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 focus:ring-2 focus:ring-teal-500 outline-none transition-all text-sm"
                 />
               </div>
