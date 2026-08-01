@@ -319,6 +319,20 @@ export default function App() {
     setSteps(prev => prev.map(s => s.id === id ? { ...s, status, error } : s));
   };
 
+  const createGeminiService = () => new GeminiService(
+    config.apiKey,
+    config.model,
+    ({ fromModel, toModel, errorType }) => {
+      const reason = errorType === 'NOT_FOUND'
+        ? 'không còn khả dụng'
+        : 'đang quá tải hoặc tạm lỗi';
+      toast.info(`Model ${fromModel} ${reason}. App tự động chuyển sang ${toModel}.`, {
+        duration: 6000,
+        id: 'gemini-model-fallback',
+      });
+    }
+  );
+
   const startGeneration = async () => {
     if (!config.apiKey) {
       setIsApiModalOpen(true);
@@ -351,7 +365,7 @@ export default function App() {
       { id: 'extract-schedule', label: 'Trích xuất kế hoạch dạy', status: 'idle' },
       { id: 'generate-content', label: 'Sinh nội dung giáo án', status: 'idle' }
     ]);
-    const gemini = new GeminiService(config.apiKey, config.model);
+    const gemini = createGeminiService();
 
     // Check for valid manual entries
     const validManualEntries = manualEntries.filter(e => 
@@ -445,7 +459,7 @@ export default function App() {
     }
 
     setIsGenerating(true);
-    const gemini = new GeminiService(config.apiKey, config.model);
+    const gemini = createGeminiService();
 
     // Build initial lessons from selected
     const selectedInfos = extractedLessons.filter((_, i) => selectedLessonIndices.has(i));
@@ -470,6 +484,9 @@ export default function App() {
       if (textbookFile) {
         textbookText = await parseFile(textbookFile);
       }
+
+      let failedLessonCount = 0;
+      let lastLessonError = '';
 
       for (let i = 0; i < initialLessons.length; i++) {
         setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, status: 'generating' } : l));
@@ -497,20 +514,37 @@ export default function App() {
           );
 
           setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, content, status: 'completed' } : l));
-        } catch (err) {
+        } catch (err: any) {
+          failedLessonCount += 1;
+          lastLessonError = err?.message || 'Không xác định';
           setLessons(prev => prev.map((l, idx) => idx === i ? { ...l, status: 'error' } : l));
-          toast.error(`Lỗi khi soạn tiết ${initialLessons[i].info.tiet}`);
+          toast.error(`Lỗi khi soạn ${initialLessons[i].info.tiet > 0 ? `tiết ${initialLessons[i].info.tiet}` : initialLessons[i].info.noi_dung}: ${lastLessonError}`);
         }
       }
 
-      updateStep('generate-content', 'completed');
+      if (failedLessonCount > 0) {
+        updateStep(
+          'generate-content',
+          'error',
+          `${failedLessonCount}/${initialLessons.length} giáo án chưa tạo được. ${lastLessonError}`
+        );
+        toast.error(`${failedLessonCount}/${initialLessons.length} giáo án chưa tạo được; các giáo án thành công vẫn được giữ lại.`);
+      } else {
+        updateStep('generate-content', 'completed');
+      }
       // Increment free usage counter for standard type
-      if (!isPremiumLoggedIn && config.lessonType === 'standard') {
+      if (
+        failedLessonCount < initialLessons.length &&
+        !isPremiumLoggedIn &&
+        config.lessonType === 'standard'
+      ) {
         const newCount = freeUsageCount + 1;
         setFreeUsageCount(newCount);
         localStorage.setItem('free_usage_count', String(newCount));
       }
-      toast.success("Đã hoàn thành soạn thảo toàn bộ giáo án!");
+      if (failedLessonCount === 0) {
+        toast.success("Đã hoàn thành soạn thảo toàn bộ giáo án!");
+      }
     } catch (err: any) {
       console.error(err);
       toast.error(err.message || "Đã có lỗi xảy ra.");
@@ -545,7 +579,7 @@ export default function App() {
       setIsApiModalOpen(true);
       return;
     }
-    const gemini = new GeminiService(config.apiKey, config.model);
+    const gemini = createGeminiService();
     const lesson = lessons[index];
     
     // Fallback: nếu sampleStructure rỗng, dùng cấu trúc chuẩn mặc định
@@ -600,7 +634,7 @@ export default function App() {
       setIsApiModalOpen(true);
       return;
     }
-    const gemini = new GeminiService(config.apiKey, config.model);
+    const gemini = createGeminiService();
 
     if (stepId === 'analyze-sample') {
       if (!sampleFile) {
@@ -1208,7 +1242,7 @@ export default function App() {
                   if (!config.apiKey) { setIsApiModalOpen(true); return; }
                   setIsSuggesting(true);
                   try {
-                    const gemini = new GeminiService(config.apiKey, config.model);
+                    const gemini = createGeminiService();
                     // Thu thập nội dung đã phân tích
                     let contentContext = '';
                     if (sampleStructure) contentContext += 'Cấu trúc giáo án mẫu:\n' + sampleStructure.slice(0, 1500) + '\n\n';
@@ -1290,17 +1324,17 @@ export default function App() {
                   <input
                     type="file"
                     multiple
-                    accept=".doc,.docx,.pdf,.txt,.pptx"
+                    accept=".docx,.pdf,.txt,.pptx"
                     className="hidden"
                     onChange={async (e) => {
-                      const files = Array.from(e.target.files || []);
+                      const files = Array.from(e.target.files || []) as File[];
                       setIdeaFiles(files);
                       // Parse files to text for prompt
                       let parsed = '';
                       for (const f of files) {
                         try {
                           const t = await parseFile(f);
-                          parsed += `\n--- Nội dung file "${f.name}" ---\n${t.slice(0, 3000)}\n`;
+                          parsed += `\n--- Nội dung file "${f.name}" ---\n${t}\n`;
                         } catch {
                           parsed += `\n[Không đọc được file: ${f.name}]\n`;
                         }
@@ -1316,10 +1350,24 @@ export default function App() {
                         <Paperclip className="w-3 h-3" />
                         {f.name}
                         <button
-                          onClick={() => {
+                          onClick={async () => {
                             const next = ideaFiles.filter((_, idx) => idx !== i);
                             setIdeaFiles(next);
-                            if (next.length === 0) setIdeaFilesText('');
+                            if (next.length === 0) {
+                              setIdeaFilesText('');
+                              return;
+                            }
+
+                            let reparsed = '';
+                            for (const remainingFile of next) {
+                              try {
+                                const text = await parseFile(remainingFile);
+                                reparsed += `\n--- Nội dung file "${remainingFile.name}" ---\n${text}\n`;
+                              } catch {
+                                reparsed += `\n[Không đọc được file: ${remainingFile.name}]\n`;
+                              }
+                            }
+                            setIdeaFilesText(reparsed);
                           }}
                           className="ml-1 text-amber-400 hover:text-red-500"
                         >×</button>
@@ -1534,9 +1582,9 @@ export default function App() {
                         "px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
                         mathMode === 'omml' ? "bg-white dark:bg-gray-700 text-teal-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
                       )}
-                      title="Công thức dạng ảnh (OMML)"
+                      title="Công thức Equation có thể chỉnh sửa trực tiếp trong Microsoft Word (OMML)"
                     >
-                      ∑ Ảnh
+                      ∑ Equation
                     </button>
                     <button
                       onClick={() => { setMathMode('latex'); localStorage.setItem('math_mode', 'latex'); }}

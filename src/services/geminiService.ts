@@ -1,58 +1,129 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { LessonInfo } from "../types";
-import { MODELS, LESSON_STRUCTURE_PROMPT } from "../utils/constants";
+import { LESSON_STRUCTURE_PROMPT } from "../utils/constants";
 import { formatAIContentForPrompt } from "../data/aiCompetencyDB";
 import { LessonType, getStructurePromptForType, getTypeSpecificInstructions } from "../data/lessonTypeDB";
+import {
+  assessLessonQuality,
+  buildLessonQualityRequirements,
+  LessonQualityOptions,
+  selectRelevantContext,
+} from "./lessonQuality";
 
-const FALLBACK_MODELS = MODELS.map(m => m.id);
+/**
+ * Chuỗi model dự phòng theo api.md. Model người dùng chọn luôn được đưa lên
+ * đầu bởi getOrderedModels(), kể cả khi model đó không nằm trong danh sách này.
+ */
+export const FALLBACK_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-pro-preview',
+  'gemini-2.5-flash',
+] as const;
 
-export type ApiErrorType = 'INVALID_API_KEY' | 'QUOTA_EXCEEDED' | 'MODEL_OVERLOADED' | 'NOT_FOUND' | 'UNKNOWN';
+export type ApiErrorType =
+  | 'INVALID_API_KEY'
+  | 'PERMISSION_DENIED'
+  | 'QUOTA_EXCEEDED'
+  | 'INVALID_ARGUMENT'
+  | 'MODEL_OVERLOADED'
+  | 'NOT_FOUND'
+  | 'UNKNOWN';
+
+const getErrorStatus = (error: any): number | undefined => {
+  const status = Number(
+    error?.status ??
+    error?.code ??
+    error?.error?.code ??
+    error?.response?.status
+  );
+  return Number.isFinite(status) ? status : undefined;
+};
+
+export const getOrderedModels = (selectedModel?: string): string[] => {
+  const preferred = selectedModel?.trim();
+  return Array.from(new Set([
+    ...(preferred ? [preferred] : []),
+    ...FALLBACK_MODELS,
+  ]));
+};
+
+export const shouldFallbackModel = (
+  errorType: ApiErrorType
+): errorType is 'MODEL_OVERLOADED' | 'NOT_FOUND' => (
+  errorType === 'MODEL_OVERLOADED' || errorType === 'NOT_FOUND'
+);
+
+export interface GeminiFallbackEvent {
+  fromModel: string;
+  toModel: string;
+  errorType: 'MODEL_OVERLOADED' | 'NOT_FOUND';
+}
 
 export const parseApiError = (error: any): ApiErrorType => {
   const message = error?.message || error?.toString() || '';
-  const serialized = JSON.stringify(error) || '';
+  let serialized = '';
+  try {
+    serialized = JSON.stringify(error) || '';
+  } catch {
+    serialized = String(error || '');
+  }
+  const combined = `${message}\n${serialized}`;
+  const lower = combined.toLowerCase();
+  const status = getErrorStatus(error);
+  const hasStatus = (code: number) => status === code || new RegExp(`\\b${code}\\b`).test(combined);
 
-  // Auth/Key errors: 401, 403, API_KEY_INVALID, PERMISSION_DENIED
+  // 401 là lỗi xác thực/key. 403 là thiếu quyền và phải được báo riêng.
   if (
-    serialized.includes('401') ||
-    serialized.includes('403') ||
+    hasStatus(401) ||
     message.includes('API_KEY_INVALID') ||
-    message.includes('API key not valid') ||
-    message.includes('PERMISSION_DENIED')
+    lower.includes('api key not valid') ||
+    lower.includes('invalid api key')
   ) {
     return 'INVALID_API_KEY';
   }
 
-  // Quota errors: 429, RESOURCE_EXHAUSTED
+  if (hasStatus(403) || message.includes('PERMISSION_DENIED')) {
+    return 'PERMISSION_DENIED';
+  }
+
+  // 429 không phải lỗi model và không được fallback sang model khác.
   if (
-    serialized.includes('429') ||
+    hasStatus(429) ||
     message.includes('RESOURCE_EXHAUSTED') ||
-    message.toLowerCase().includes('quota')
+    lower.includes('quota') ||
+    lower.includes('rate limit')
   ) {
     return 'QUOTA_EXCEEDED';
   }
 
-  // Model overloaded/unavailable: 503, UNAVAILABLE, high demand, overloaded, try again later, 500 INTERNAL, 504 DEADLINE_EXCEEDED
+  if (hasStatus(400) || message.includes('INVALID_ARGUMENT')) {
+    return 'INVALID_ARGUMENT';
+  }
+
+  // Chỉ lỗi tạm thời 500/503/504 mới được chuyển model.
   if (
-    serialized.includes('503') ||
-    serialized.includes('500') ||
-    serialized.includes('504') ||
+    hasStatus(500) ||
+    hasStatus(503) ||
+    hasStatus(504) ||
     message.includes('UNAVAILABLE') ||
     message.includes('INTERNAL') ||
     message.includes('DEADLINE_EXCEEDED') ||
-    message.toLowerCase().includes('high demand') ||
-    message.toLowerCase().includes('overloaded') ||
-    message.toLowerCase().includes('try again later') ||
-    message.toLowerCase().includes('temporarily unavailable')
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('try again later') ||
+    lower.includes('temporarily unavailable') ||
+    lower.includes('quá tải') ||
+    lower.includes('tạm thời không khả dụng')
   ) {
     return 'MODEL_OVERLOADED';
   }
 
   // Not found/deprecated: 404, NOT_FOUND
   if (
-    serialized.includes('404') ||
+    hasStatus(404) ||
     message.includes('NOT_FOUND') ||
-    message.toLowerCase().includes('not found')
+    lower.includes('not found')
   ) {
     return 'NOT_FOUND';
   }
@@ -63,68 +134,56 @@ export const parseApiError = (error: any): ApiErrorType => {
 export class GeminiService {
   private genAI: GoogleGenAI;
   private modelName: string;
+  private onFallback?: (event: GeminiFallbackEvent) => void;
 
-  constructor(apiKey: string, model: string = 'gemini-3.5-flash') {
+  constructor(
+    apiKey: string,
+    model: string = 'gemini-3.6-flash',
+    onFallback?: (event: GeminiFallbackEvent) => void
+  ) {
     this.genAI = new GoogleGenAI({ apiKey });
     this.modelName = model;
+    this.onFallback = onFallback;
   }
 
   /**
-   * Try calling the API with fallback models
+   * Chỉ chuyển model với lỗi tạm thời hoặc model 404. Các lỗi key, quyền,
+   * quota, payload và lỗi không xác định dừng ngay theo quy tắc trong api.md.
    */
-  private async callWithFallback(
-    fn: (modelName: string) => Promise<string>,
-    maxRetries: number = 2
-  ): Promise<string> {
-    const modelsToTry = [
-      this.modelName,
-      ...FALLBACK_MODELS.filter(m => m !== this.modelName)
-    ];
+  private async callWithFallback<T>(
+    fn: (modelName: string) => Promise<T>,
+    preferredModel: string = this.modelName
+  ): Promise<T> {
+    const modelsToTry = getOrderedModels(preferredModel);
 
     let lastError: any;
 
-    for (const model of modelsToTry) {
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-          return await fn(model);
-        } catch (err: any) {
-          lastError = err;
-          const errorType = parseApiError(err);
+    for (let index = 0; index < modelsToTry.length; index++) {
+      const model = modelsToTry[index];
+      try {
+        const result = await fn(model);
+        if (index > 0) {
+          console.info(`Gemini fallback thành công với model ${model}.`);
+        }
+        return result;
+      } catch (err: any) {
+        lastError = err;
+        const errorType = parseApiError(err);
 
-          // If API key invalid, stop immediately
-          if (errorType === 'INVALID_API_KEY') {
-            throw new Error(this.formatError(err));
-          }
+        if (!shouldFallbackModel(errorType)) {
+          throw new Error(this.formatError(err));
+        }
 
-          // If model not found (404), try next model immediately
-          if (errorType === 'NOT_FOUND') {
-            console.warn(`Model ${model} không tồn tại hoặc đã ngừng hoạt động (404), chuyển sang model khác...`);
-            break;
-          }
-
-          // If quota exhausted (429), try next model immediately
-          if (errorType === 'QUOTA_EXCEEDED') {
-            console.warn(`Model ${model} hết quota hoặc vượt tần suất giới hạn (429), chuyển sang model khác...`);
-            break;
-          }
-
-          // If model overloaded/unavailable, retry with same model if we have attempts left, else try next model
-          if (errorType === 'MODEL_OVERLOADED') {
-            console.warn(`Model ${model} đang quá tải hoặc tạm thời không khả dụng (MODEL_OVERLOADED).`);
-            if (attempt < maxRetries) {
-              console.warn(`Thử lại lần ${attempt + 1} cho model ${model} sau 1 giây...`);
-              await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-            } else {
-              console.warn(`Chuyển sang model dự phòng tiếp theo...`);
-              break;
-            }
-          } else {
-            // Other errors: retry if attempts left
-            if (attempt < maxRetries) {
-              console.warn(`Thử lại lần ${attempt + 1} cho model ${model} do lỗi khác:`, err?.message || err);
-              await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-            }
-          }
+        const nextModel = modelsToTry[index + 1];
+        if (nextModel) {
+          this.onFallback?.({
+            fromModel: model,
+            toModel: nextModel,
+            errorType,
+          });
+          console.warn(
+            `Model ${model} gặp ${errorType}; tự động chuyển sang ${nextModel}.`
+          );
         }
       }
     }
@@ -140,22 +199,27 @@ export class GeminiService {
     const message = err?.message || err?.toString() || '';
 
     if (errorType === 'INVALID_API_KEY') {
-      if (message.includes('PERMISSION_DENIED') || message.includes('403')) {
-        return 'API key không có quyền truy cập Gemini API. Hãy tạo auth key mới trong Google AI Studio.';
-      }
       return 'API Key không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong phần Cài đặt.';
+    }
+
+    if (errorType === 'PERMISSION_DENIED') {
+      return 'API key không có quyền truy cập Gemini API. Hãy tạo auth key mới trong Google AI Studio.';
     }
 
     if (errorType === 'QUOTA_EXCEEDED') {
       return 'Đã hết quota hoặc vượt giới hạn tốc độ API. Vui lòng đợi một lúc rồi thử lại.';
     }
 
+    if (errorType === 'INVALID_ARGUMENT') {
+      return 'Yêu cầu gửi tới Gemini không hợp lệ. Vui lòng kiểm tra nội dung đầu vào hoặc cấu hình model.';
+    }
+
     if (errorType === 'MODEL_OVERLOADED') {
-      return 'Model Google đang quá tải hoặc tạm thời không khả dụng. App đang thử model dự phòng.';
+      return 'Các model Google đang quá tải hoặc tạm thời không khả dụng. App đã thử toàn bộ model dự phòng; vui lòng thử lại sau.';
     }
 
     if (errorType === 'NOT_FOUND') {
-      return 'Model AI không khả dụng hoặc đã ngừng hoạt động. Hệ thống đang tự động chuyển sang model khác.';
+      return 'Không model AI nào trong chuỗi dự phòng còn khả dụng. Vui lòng chọn model khác hoặc cập nhật danh sách model.';
     }
 
     return message || 'Đã có lỗi xảy ra. Vui lòng thử lại.';
@@ -186,27 +250,59 @@ export class GeminiService {
   }
 
   /**
+   * Điểm gọi Gemini duy nhất của service. Mọi tác vụ đều đi qua đây để không
+   * bỏ sót fallback ở các helper như phân tích mẫu hay lượt viết lại giáo án.
+   */
+  private async generateTextWithFallback(
+    buildRequest: (modelName: string) => { contents: any; config?: any },
+    preferredModel: string = this.modelName
+  ): Promise<{ text: string; model: string }> {
+    return this.callWithFallback(async (model) => {
+      const request = buildRequest(model);
+      const response = await this.genAI.models.generateContent({
+        model,
+        contents: request.contents,
+        ...(request.config ? { config: request.config } : {}),
+      });
+
+      return { text: response.text || '', model };
+    }, preferredModel);
+  }
+
+  private getLessonGenerationConfig(modelName: string) {
+    return {
+      maxOutputTokens: 32768,
+      ...(modelName.startsWith('gemini-3')
+        ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } }
+        : {}),
+    };
+  }
+
+  /**
    * Analyze sample lesson plan — supports text or image input
    */
   async analyzeSample(
     sampleText: string,
     imageData?: { base64: string; mimeType: string }
   ): Promise<string> {
-    return this.callWithFallback(async (model) => {
-      const prompt = `Phân tích cấu trúc giáo án mẫu sau đây. Trích xuất:
-1. Cấu trúc header (trường, tổ, GV, bảng ngày)
-2. Các phần chính (I, II, III) và phần con
-3. Format đặc biệt (bảng, bullet, bold/italic)
-4. Thời lượng mỗi hoạt động
-${sampleText ? `\nNội dung file mẫu:\n${sampleText}` : '\nPhân tích từ ảnh giáo án đính kèm.'}`;
+    const prompt = `Bạn là chuyên gia phân tích mẫu kế hoạch bài dạy. Hãy lập HỒ SƠ CẤU TRÚC của mẫu dưới đây để một AI khác có thể điền nội dung mới mà vẫn giữ đúng hình thức.
 
-      const response = await this.genAI.models.generateContent({
-        model,
+PHẢI TRÍCH XUẤT ĐẦY ĐỦ:
+1. Header: số cột/hàng, nhãn trường, tổ, giáo viên, ngày, tiết, lớp.
+2. Thứ tự chính xác của mọi phần và tiểu mục (I, II, III; Hoạt động 1; 2.1, 2.2, 2.3; 3.1, 3.2...). Không được gộp hoặc bỏ tiểu hoạt động.
+3. Với mỗi hoạt động, liệt kê đủ các ô/mục a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện và số bước bên trong.
+4. Bảng, bullet, căn lề, in đậm/in nghiêng và quy tắc đặt tiêu đề.
+5. Các vị trí là chỗ trống/dòng chấm cần được điền bằng nội dung thật.
+
+CHỈ mô tả cấu trúc và các vị trí cần điền; không đánh giá độ dài, không sao chép nội dung bài học cũ, không đề nghị làm giáo án ngắn. Nếu mẫu sơ lược thì vẫn phải giữ đủ slot nhưng ghi rõ rằng từng slot cần nội dung cụ thể.
+${sampleText ? `\nNỘI DUNG FILE MẪU:\n${sampleText}` : '\nPhân tích từ ảnh giáo án đính kèm.'}`;
+
+    const response = await this.generateTextWithFallback(() => ({
         contents: [{ parts: this.buildParts(prompt, imageData) }],
-      });
+        config: { maxOutputTokens: 8192 },
+    }));
 
-      return response.text || "";
-    });
+    return response.text;
   }
 
   /**
@@ -216,8 +312,7 @@ ${sampleText ? `\nNội dung file mẫu:\n${sampleText}` : '\nPhân tích từ �
     scheduleText: string,
     imageData?: { base64: string; mimeType: string }
   ): Promise<LessonInfo[]> {
-    const resultText = await this.callWithFallback(async (model) => {
-      const prompt = `Phân tích kế hoạch giảng dạy sau. Trích xuất danh sách các tiết dạy dưới dạng JSON array:
+    const prompt = `Phân tích kế hoạch giảng dạy sau. Trích xuất danh sách các tiết dạy dưới dạng JSON array:
 [{"tiet": 1, "tuan": 1, "ngay_day": "...", "noi_dung": "...", "ghi_chu": "..."}]
 
 CHÚ Ý:
@@ -230,14 +325,12 @@ ${scheduleText ? `\nNội dung kế hoạch:\n${scheduleText}` : '\nPhân tích 
 
 Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong markdown code block.`;
 
-      const response = await this.genAI.models.generateContent({
-        model,
+    const response = await this.generateTextWithFallback(() => ({
         contents: [{ parts: this.buildParts(prompt, imageData) }],
         config: { responseMimeType: "application/json" }
-      });
+    }));
 
-      return response.text || "[]";
-    });
+    const resultText = response.text || "[]";
 
     try {
       const cleaned = this.stripCodeFences(resultText);
@@ -274,7 +367,6 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
     competenciesPrompt?: string,
     teacherIdeasPrompt?: string
   ): Promise<string> {
-    return this.callWithFallback(async (model) => {
       const subjectLabel = schoolInfo.subjectName || 'môn học';
       
       // Detect "SOẠN THEO BÀI | THỜI LƯỢNG: X tiết" from ghi_chu
@@ -307,16 +399,34 @@ ${noiDungChiTiet ? `\n📝 NỘI DUNG CHI TIẾT ĐƯỢC CUNG CẤP:\n${noiDung
       const currentLessonType = schoolInfo.lessonType || 'standard';
       const typeStructure = getStructurePromptForType(currentLessonType);
       const typeInstructions = getTypeSpecificInstructions(currentLessonType);
-      const structureToUse = typeStructure || LESSON_STRUCTURE_PROMPT;
+      const analyzedSampleStructure = structure?.trim() || '';
+      // Với KHBD 5512, mẫu người dùng là thẩm quyền về hình thức và số tiểu
+      // hoạt động. Trước đây app luôn đặt cấu trúc rút gọn lên trước mẫu nên AI
+      // thường bỏ Hoạt động 2.1-2.3 và 3.1-3.2.
+      const structureToUse = currentLessonType === 'standard'
+        ? (analyzedSampleStructure || LESSON_STRUCTURE_PROMPT)
+        : (typeStructure || LESSON_STRUCTURE_PROMPT);
+      const sampleFormattingGuide = currentLessonType !== 'standard' && analyzedSampleStructure
+        ? `\nHƯỚNG DẪN HÌNH THỨC TỪ FILE MẪU (chỉ áp dụng bảng, header, font, cách đánh mục; không được làm mất các phần bắt buộc của loại ${currentLessonType.toUpperCase()}):\n${analyzedSampleStructure}`
+        : '';
+
+      const relevantTextbook = selectRelevantContext(textbookText || '', lesson.noi_dung, 24000);
+      const relevantReference = selectRelevantContext(referenceText || '', lesson.noi_dung, 14000);
+      const relevantTeacherIdeas = selectRelevantContext(teacherIdeasPrompt || '', lesson.noi_dung, 18000);
+      const qualityOptions: LessonQualityOptions = {
+        subjectName: subjectLabel,
+        durationPeriods: thoiLuong,
+        lessonType: currentLessonType,
+        hasTextbook: Boolean(relevantTextbook),
+      };
+      const qualityRequirements = buildLessonQualityRequirements(qualityOptions);
 
       const prompt = `${lessonHeader}
 ${typeInstructions}
 
-Tuân thủ CHÍNH XÁC cấu trúc chuẩn sau:
+ĐÂY LÀ CẤU TRÚC HÌNH THỨC CÓ THẨM QUYỀN. Tuân thủ CHÍNH XÁC thứ tự, tên mục và số tiểu hoạt động; điền nội dung thật vào mọi slot:
 ${structureToUse}
-
-Cấu trúc phân tích từ giáo án mẫu:
-${structure}
+${sampleFormattingGuide}
 
 Thông tin bổ sung:
 - Môn học: ${subjectLabel}
@@ -334,10 +444,9 @@ ${lesson.ghi_chu && !isSoanTheoBai ? `\n⚠️ CHỦ ĐỀ BẮT BUỘC: ${lesso
 ⚠️ NỘI DUNG PHẢI PHÙ HỢP CẤP HỌC ${schoolInfo.level || ''} VÀ ĐỐI TƯỢNG ${schoolInfo.classLevel || ''}. Độ khó bài tập, ngôn ngữ, thời lượng phải tương xứng lứa tuổi học sinh.
 
 YÊU CẦU BẮT BUỘC:
-- Mỗi hoạt động A/B/C/D có đủ 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện
+- Mỗi hoạt động/tiểu hoạt động có đủ 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện
 - Mục d luôn có 4 bước: Bước 1, Bước 2, Bước 3, Bước 4
 - Nội dung bài tập chi tiết, cụ thể, phù hợp NỘI DUNG TIẾT DẠY và ĐẶC THÙ MÔN ${subjectLabel.toUpperCase()}
-${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
 - Phần Hướng dẫn về nhà: 5-7 gạch đầu dòng
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
@@ -350,6 +459,7 @@ ${isSoanTheoBai ? '' : '- Đủ 7-8 trang khi in A4'}
   + Dùng \\frac{}{} cho phân số, \\sqrt{} cho căn, ^{} cho mũ, _{} cho chỉ số, \\alpha \\beta \\pi cho ký hiệu Hy Lạp
   + KHÔNG viết công thức dạng text thô (ví dụ: KHÔNG viết "x^2" mà phải viết "$x^{2}$")
 - Năng lực đặc thù phải PHÙ HỢP với môn ${subjectLabel} (KHÔNG dùng năng lực của môn khác)
+${qualityRequirements}
 ${schoolInfo.enableAiCompetency ? (() => {
   // Parse grade from classLevel (e.g. "Lớp 7" → 7, "Lớp 10" → 10)
   const gradeMatch = (schoolInfo.classLevel || '').match(/(\d+)/);
@@ -393,32 +503,81 @@ ${aiFrameworkData}
 ${teachingMethodsPrompt || ''}
 ${competenciesPrompt || ''}
 
-${textbookText ? `📖 NỘI DUNG SÁCH GIÁO KHOA (BẮT BUỘC BÁM SÁT):
-Dưới đây là nội dung bài học trong sách giáo khoa. Giáo án PHẢI:
+${relevantTextbook ? `📖 TRÍCH ĐOẠN SÁCH GIÁO KHOA LIÊN QUAN (NGUỒN ƯU TIÊN CAO NHẤT):
+Dưới đây là phần đã được chọn theo tên bài. Giáo án PHẢI:
 - Bám sát CÁC MỤC, CÁC PHẦN trong nội dung SGK bên dưới
 - Sử dụng ĐÚNG các thuật ngữ, định nghĩa, ví dụ trong SGK
 - Các hoạt động dạy học phải XOAY QUANH nội dung SGK
 - Bài tập phải PHÙ HỢP với mức độ kiến thức trong SGK
 
-${textbookText}` : ''}
+${relevantTextbook}` : ''}
 
-${referenceText ? `Tài liệu tham khảo bổ sung:\n${referenceText}` : ''}
+${relevantReference ? `TÀI LIỆU THAM KHẢO LIÊN QUAN (chỉ dùng khi không mâu thuẫn với SGK):\n${relevantReference}` : ''}
 
-${teacherIdeasPrompt ? `
-⚠️ YÊ U CẦU ĐẶC BIỆT TỪ GIÁO VIÊN — BẮT BUỘC THỰC HIỆN:
+${relevantTeacherIdeas ? `
+⚠️ YÊU CẦU ĐẶC BIỆT TỪ GIÁO VIÊN — BẮT BUỘC THỰC HIỆN:
 Giáo viên đã yêu cầu tích hợp các nội dung sau vào giáo án. BẠN PHẢI đưa CHÍNH XÁC các nội dung này vào phần phù hợp nhất của giáo án (hoạt động khởi động / hình thành kiến thức / luyện tập / vận dụng).
 KHÔNG được bỏ qua hay thay đổi nội dung giáo viên yêu cầu.
 
-${teacherIdeasPrompt}
+${relevantTeacherIdeas}
 ` : ''}`;
 
-      const response = await this.genAI.models.generateContent({
-        model,
+      const response = await this.generateTextWithFallback((model) => ({
         contents: [{ parts: [{ text: prompt }] }],
+        config: this.getLessonGenerationConfig(model),
+      }));
+
+      const firstDraft = this.cleanGeneratedContent(response.text);
+      if (!firstDraft.trim()) {
+        throw new Error('AI không trả về nội dung giáo án. Vui lòng thử lại.');
+      }
+
+      const firstAssessment = assessLessonQuality(firstDraft, qualityOptions);
+      if (firstAssessment.passed) return firstDraft;
+
+      // Tự kiểm tra và viết lại đúng một lần khi bản đầu còn sơ sài. Việc sửa
+      // chỉ chạy khi các chỉ số nội dung thực tế chưa đạt nên không làm tăng
+      // số request cho những giáo án đã tốt.
+      console.warn('Bản nháp giáo án chưa đạt chuẩn, đang yêu cầu bổ sung:', {
+        model: response.model,
+        score: firstAssessment.score,
+        stats: firstAssessment.stats,
+        issues: firstAssessment.issues,
       });
 
-      return this.cleanGeneratedContent(response.text || "");
-    });
+      const revisionPrompt = `${prompt}
+
+═══════════════════════════════════════════════════════════
+KIỂM TRA CHẤT LƯỢNG BẢN NHÁP: CHƯA ĐẠT - PHẢI VIẾT LẠI TOÀN BỘ
+═══════════════════════════════════════════════════════════
+Các lỗi cần khắc phục:
+${firstAssessment.issues.map((issue, index) => `${index + 1}. ${issue}`).join('\n')}
+
+Hãy viết lại TOÀN BỘ giáo án từ đầu. Giữ đúng cấu trúc và nguồn ở trên, nhưng bổ sung nội dung chuyên môn, nhiệm vụ, sản phẩm, ví dụ, bài tập, công thức và lời giải để khắc phục đầy đủ mọi lỗi. Không nhận xét bản nháp, không dùng cụm "đã bổ sung", chỉ trả về giáo án hoàn chỉnh.
+
+BẢN NHÁP CHƯA ĐẠT (chỉ dùng để nhận ra phần còn thiếu, không được rút gọn theo bản này):
+${firstDraft}`;
+
+      try {
+        const revisedResponse = await this.generateTextWithFallback((revisionModel) => ({
+          contents: [{ parts: [{ text: revisionPrompt }] }],
+          config: this.getLessonGenerationConfig(revisionModel),
+        }), response.model);
+        const revisedDraft = this.cleanGeneratedContent(revisedResponse.text);
+        if (!revisedDraft.trim()) return firstDraft;
+
+        const revisedAssessment = assessLessonQuality(revisedDraft, qualityOptions);
+        console.info('Kết quả tự kiểm tra giáo án sau khi bổ sung:', {
+          model: revisedResponse.model,
+          score: revisedAssessment.score,
+          passed: revisedAssessment.passed,
+          stats: revisedAssessment.stats,
+        });
+        return revisedAssessment.score >= firstAssessment.score ? revisedDraft : firstDraft;
+      } catch (revisionError) {
+        console.warn('Không thể chạy lượt bổ sung, dùng bản nháp đầu tiên:', revisionError);
+        return firstDraft;
+      }
   }
 
   /**
@@ -450,8 +609,7 @@ ${teacherIdeasPrompt}
     availableTechniques: { id: string; name: string; group: string }[],
     availableActivities: string[]
   ): Promise<{ methodIds: string[]; techniqueIds: string[]; activities: string[] }> {
-    const resultText = await this.callWithFallback(async (model) => {
-      const prompt = `Bạn là chuyên gia giáo dục Việt Nam. Dựa trên thông tin bên dưới, hãy GỢI Ý các phương pháp dạy học, kĩ thuật dạy học, và hoạt động đặc thù PHÙ HỢP NHẤT.
+    const prompt = `Bạn là chuyên gia giáo dục Việt Nam. Dựa trên thông tin bên dưới, hãy GỢI Ý các phương pháp dạy học, kĩ thuật dạy học, và hoạt động đặc thù PHÙ HỢP NHẤT.
 
 MÔN HỌC: ${subjectName || 'Chưa xác định'}
 
@@ -472,14 +630,12 @@ Trả về JSON đúng format:
 
 Chỉ trả về JSON, không kèm giải thích.`;
 
-      const response = await this.genAI.models.generateContent({
-        model,
+    const response = await this.generateTextWithFallback(() => ({
         contents: [{ parts: [{ text: prompt }] }],
         config: { responseMimeType: "application/json" }
-      });
+    }));
 
-      return response.text || "{}";
-    });
+    const resultText = response.text || "{}";
 
     try {
       const cleaned = this.stripCodeFences(resultText);

@@ -62,7 +62,9 @@ const SYMBOL_MAP: Record<string, string> = {
   'sim': '∼', 'simeq': '≃', 'cong': '≅',
   'll': '≪', 'gg': '≫',
   'subset': '⊂', 'supset': '⊃', 'subseteq': '⊆', 'supseteq': '⊇',
-  'in': '∈', 'notin': '∉', 'ni': '∋',
+  'in': '∈', 'notin': '∉', 'ni': '∋', 'mid': '|',
+  'vert': '|', 'lvert': '|', 'rvert': '|',
+  'Vert': '∥', 'lVert': '∥', 'rVert': '∥',
   'cap': '∩', 'cup': '∪', 'setminus': '∖',
   'emptyset': '∅', 'varnothing': '∅',
 
@@ -77,6 +79,7 @@ const SYMBOL_MAP: Record<string, string> = {
   'forall': '∀', 'exists': '∃',
   'angle': '∠', 'triangle': '△', 'perp': '⊥', 'parallel': '∥',
   'therefore': '∴', 'because': '∵',
+  'prime': '′', 'circ': '∘', 'colon': ':',
   'ldots': '…', 'cdots': '⋯', 'vdots': '⋮', 'ddots': '⋱',
   'quad': '  ', 'qquad': '    ',
 
@@ -150,6 +153,32 @@ function skipSpaces(latex: string, pos: number): number {
   return pos;
 }
 
+function extractDelimiter(latex: string, pos: number): { delimiter: string; newPos: number } {
+  pos = skipSpaces(latex, pos);
+  if (pos >= latex.length) return { delimiter: '', newPos: pos };
+
+  if (latex[pos] !== '\\') {
+    return { delimiter: latex[pos], newPos: pos + 1 };
+  }
+
+  pos++;
+  let command = '';
+  if (/[a-zA-Z]/.test(latex[pos] || '')) {
+    while (pos < latex.length && /[a-zA-Z]/.test(latex[pos])) {
+      command += latex[pos++];
+    }
+  } else if (pos < latex.length) {
+    command = latex[pos++];
+  }
+
+  const delimiters: Record<string, string> = {
+    '{': '{', '}': '}', '|': '|',
+    vert: '|', lvert: '|', rvert: '|',
+    Vert: '∥', lVert: '∥', rVert: '∥',
+  };
+  return { delimiter: delimiters[command] || command, newPos: pos };
+}
+
 /**
  * Parse LaTeX string into an array of docx MathComponents.
  * This is a recursive parser that handles nested constructs.
@@ -189,7 +218,7 @@ export function parseLatexToMathComponents(latex: string): MathComponent[] {
 
       // Process command
       switch (cmd) {
-        case 'frac': {
+        case 'frac': case 'dfrac': case 'tfrac': {
           flushText();
           pos = skipSpaces(latex, pos);
           const num = extractGroup(latex, pos);
@@ -289,11 +318,55 @@ export function parseLatexToMathComponents(latex: string): MathComponent[] {
           break;
         }
 
-        case 'left': {
+        case 'mathrm': case 'mathbf': case 'mathit': case 'mathsf':
+        case 'mathtt': case 'operatorname': case 'textbf': case 'textit': {
           flushText();
           pos = skipSpaces(latex, pos);
-          const leftBracket = latex[pos] || '(';
-          pos++;
+          const styledContent = extractGroup(latex, pos);
+          pos = styledContent.newPos;
+          components.push(...parseLatexToMathComponents(styledContent.content));
+          break;
+        }
+
+        case 'mathbb': case 'mathcal': {
+          flushText();
+          pos = skipSpaces(latex, pos);
+          const alphabetContent = extractGroup(latex, pos);
+          pos = alphabetContent.newPos;
+          const doubleStruck: Record<string, string> = {
+            N: 'ℕ', Z: 'ℤ', Q: 'ℚ', R: 'ℝ', C: 'ℂ', H: 'ℍ', P: 'ℙ',
+          };
+          components.push(new MathRun(
+            cmd === 'mathbb'
+              ? (doubleStruck[alphabetContent.content] || alphabetContent.content)
+              : alphabetContent.content
+          ));
+          break;
+        }
+
+        // Style-only commands do not need a visible token in Word Equation.
+        case 'displaystyle': case 'textstyle': case 'scriptstyle': case 'scriptscriptstyle': {
+          break;
+        }
+
+        case 'vec': case 'overrightarrow': case 'hat': case 'bar': case 'overline': {
+          flushText();
+          pos = skipSpaces(latex, pos);
+          const accentContent = extractGroup(latex, pos);
+          pos = accentContent.newPos;
+          const accent = cmd === 'hat' ? '\u0302' : cmd === 'bar' || cmd === 'overline' ? '\u0305' : '\u20D7';
+          const accentedText = Array.from(accentContent.content)
+            .map(character => `${character}${accent}`)
+            .join('');
+          components.push(new MathRun(accentedText));
+          break;
+        }
+
+        case 'left': {
+          flushText();
+          const leftDelimiter = extractDelimiter(latex, pos);
+          const leftBracket = leftDelimiter.delimiter || '(';
+          pos = leftDelimiter.newPos;
           
           // Find matching \right
           let depth = 1;
@@ -307,16 +380,24 @@ export function parseLatexToMathComponents(latex: string): MathComponent[] {
               if (depth === 0) {
                 const innerContent = latex.substring(innerStart, pos);
                 pos += 6; // skip \right
-                pos = skipSpaces(latex, pos);
-                if (pos < latex.length) pos++; // skip the closing bracket char
+                const rightDelimiter = extractDelimiter(latex, pos);
+                const rightBracket = rightDelimiter.delimiter;
+                pos = rightDelimiter.newPos;
                 
                 const innerComponents = parseLatexToMathComponents(innerContent);
                 
-                if (leftBracket === '(') {
+                if (
+                  leftBracket === '|' || leftBracket === '∥' || leftBracket === '.' ||
+                  rightBracket === '|' || rightBracket === '∥' || rightBracket === '.'
+                ) {
+                  if (leftBracket !== '.') components.push(new MathRun(leftBracket));
+                  components.push(...innerComponents);
+                  if (rightBracket && rightBracket !== '.') components.push(new MathRun(rightBracket));
+                } else if (leftBracket === '(') {
                   components.push(new MathRoundBrackets({ children: innerComponents }));
                 } else if (leftBracket === '[') {
                   components.push(new MathSquareBrackets({ children: innerComponents }));
-                } else if (leftBracket === '{' || leftBracket === '\\') {
+                } else if (leftBracket === '{') {
                   components.push(new MathCurlyBrackets({ children: innerComponents }));
                 } else {
                   components.push(new MathRoundBrackets({ children: innerComponents }));
@@ -476,7 +557,15 @@ function parseLimits(latex: string, pos: number): {
  * Create a docx Math paragraph element from a LaTeX string.
  */
 export function createMathFromLatex(latex: string): InstanceType<typeof DocxMath> {
-  const components = parseLatexToMathComponents(latex.trim());
+  const normalized = latex
+    .replace(/\\begin\{array\}(?:\{[^{}]*\})?/g, '')
+    .replace(/\\end\{array\}/g, '')
+    .replace(/\\begin\{(?:aligned|align|cases|matrix|pmatrix|bmatrix)\}/g, '')
+    .replace(/\\end\{(?:aligned|align|cases|matrix|pmatrix|bmatrix)\}/g, '')
+    .replace(/\\\\/g, '; ')
+    .replace(/&/g, ' ')
+    .trim();
+  const components = parseLatexToMathComponents(normalized);
   return new DocxMath({
     children: components.length > 0 ? components : [new MathRun('')],
   });

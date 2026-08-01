@@ -1,4 +1,5 @@
 import mammoth from 'mammoth';
+import JSZip from 'jszip';
 
 /** Supported image MIME types */
 const IMAGE_MIMES: Record<string, string> = {
@@ -48,6 +49,40 @@ async function parseDocxFile(file: File): Promise<string> {
   return result.value;
 }
 
+function decodeXmlText(value: string): string {
+  return value
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+/** Parse PPTX slides in their actual order and keep slide boundaries. */
+async function parsePptxFile(file: File): Promise<string> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const slideNames = Object.keys(zip.files)
+    .filter(name => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+    .sort((a, b) => {
+      const aNum = Number(a.match(/slide(\d+)\.xml/i)?.[1] || 0);
+      const bNum = Number(b.match(/slide(\d+)\.xml/i)?.[1] || 0);
+      return aNum - bNum;
+    });
+
+  const slides: string[] = [];
+  for (const [index, name] of slideNames.entries()) {
+    const xml = await zip.file(name)?.async('string');
+    if (!xml) continue;
+    const texts = [...xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/gi)]
+      .map(match => decodeXmlText(match[1]).trim())
+      .filter(Boolean);
+    if (texts.length > 0) slides.push(`--- Slide ${index + 1} ---\n${texts.join('\n')}`);
+  }
+
+  if (slides.length === 0) throw new Error('Không tìm thấy nội dung chữ trong file PowerPoint.');
+  return slides.join('\n\n');
+}
+
 /** Parse PDF file → text (dynamic import) */
 async function parsePdfFile(file: File): Promise<string> {
   try {
@@ -65,7 +100,7 @@ async function parsePdfFile(file: File): Promise<string> {
       const pageText = textContent.items
         .map((item: any) => item.str)
         .join(' ');
-      textParts.push(pageText);
+      textParts.push(`--- Trang ${i} ---\n${pageText}`);
     }
     return textParts.join('\n');
   } catch (err) {
@@ -75,7 +110,7 @@ async function parsePdfFile(file: File): Promise<string> {
 }
 
 /**
- * Universal file parser — supports .docx, .pdf, and images
+ * Universal file parser — supports .docx, .pdf, .pptx, .txt, and images
  * Returns ParsedFile with either text or base64 image data
  */
 export async function parseFileAdvanced(file: File): Promise<ParsedFile> {
@@ -94,10 +129,14 @@ export async function parseFileAdvanced(file: File): Promise<ParsedFile> {
   let text: string;
   if (ext === '.pdf') {
     text = await parsePdfFile(file);
-  } else if (ext === '.docx' || ext === '.doc') {
+  } else if (ext === '.docx') {
     text = await parseDocxFile(file);
+  } else if (ext === '.pptx') {
+    text = await parsePptxFile(file);
+  } else if (ext === '.txt') {
+    text = await file.text();
   } else {
-    throw new Error(`Định dạng không hỗ trợ: ${file.name}. Chỉ hỗ trợ .docx, .pdf, .png, .jpg, .webp`);
+    throw new Error(`Định dạng không hỗ trợ: ${file.name}. Chỉ hỗ trợ .docx, .pdf, .pptx, .txt, .png, .jpg, .webp`);
   }
 
   return { type: 'text', text };

@@ -12,6 +12,12 @@ interface LessonItemProps {
 
 export const LessonItem: React.FC<LessonItemProps> = ({ lesson, onRegenerate, mathMode = 'omml' }) => {
   const [showPreview, setShowPreview] = useState(false);
+  const isWholeLesson = !lesson.info.tiet || lesson.info.tiet <= 0;
+  const wordCount = lesson.content.match(/[\p{L}\p{N}]+/gu)?.length || 0;
+  const formulaCount = lesson.content.match(/\$\$[\s\S]*?\$\$|\$(?!\$)[^$\n]+\$/g)?.length || 0;
+  const outputName = isWholeLesson
+    ? `Giao_an_${lesson.info.noi_dung.replace(/[<>:"/\\|?*]+/g, '_').slice(0, 80)}`
+    : `Giao_an_tiet_${String(lesson.info.tiet).padStart(2, '0')}`;
 
   return (
     <div className="rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
@@ -19,14 +25,17 @@ export const LessonItem: React.FC<LessonItemProps> = ({ lesson, onRegenerate, ma
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2 py-0.5 rounded-md bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 text-xs font-bold shrink-0">
-              Tiết {lesson.info.tiet}
+              {isWholeLesson ? 'Theo bài' : `Tiết ${lesson.info.tiet}`}
             </span>
             <h5 className="font-bold text-gray-900 dark:text-white truncate">
               {lesson.info.noi_dung}
             </h5>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Tuần {lesson.info.tuan} • {lesson.info.ngay_day}
+            {lesson.info.tuan > 0 ? `Tuần ${lesson.info.tuan} • ` : ''}
+            {lesson.info.ngay_day || 'Chưa đặt ngày dạy'}
+            {lesson.status === 'completed' && wordCount > 0 ? ` • ${wordCount.toLocaleString('vi-VN')} từ` : ''}
+            {lesson.status === 'completed' && formulaCount > 0 ? ` • ${formulaCount} công thức` : ''}
           </p>
         </div>
 
@@ -60,7 +69,7 @@ export const LessonItem: React.FC<LessonItemProps> = ({ lesson, onRegenerate, ma
                 <RefreshCw className="w-4 h-4" />
               </button>
               <button 
-                onClick={() => generateDocx(lesson.content, `Giao_an_tiet_${String(lesson.info.tiet).padStart(2, '0')}`, mathMode)}
+                onClick={() => generateDocx(lesson.content, outputName, mathMode as MathMode)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700 transition-colors"
               >
                 <FileDown className="w-4 h-4" />

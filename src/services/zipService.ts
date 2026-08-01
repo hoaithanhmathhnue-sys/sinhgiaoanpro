@@ -9,7 +9,10 @@ export async function downloadAllAsZip(lessons: GeneratedLesson[], mathMode: Mat
   for (const lesson of lessons) {
     if (lesson.status === 'completed' && lesson.content) {
       const blob = await getDocxBlob(lesson.content, mathMode);
-      zip.file(`Giao_an_tiet_${lesson.info.tiet.toString().padStart(2, '0')}.docx`, blob);
+      const fileStem = lesson.info.tiet > 0
+        ? `Giao_an_tiet_${lesson.info.tiet.toString().padStart(2, '0')}`
+        : `Giao_an_${lesson.info.noi_dung.replace(/[<>:"/\\|?*]+/g, '_').slice(0, 80)}`;
+      zip.file(`${fileStem}.docx`, blob);
     }
   }
   
