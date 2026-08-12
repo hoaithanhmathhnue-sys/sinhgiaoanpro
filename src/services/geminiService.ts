@@ -1,6 +1,10 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import { LessonInfo } from "../types";
-import { LESSON_STRUCTURE_PROMPT } from "../utils/constants";
+import { LessonInfo, AiProvider } from "../types";
+import { 
+  LESSON_STRUCTURE_PROMPT, 
+  GEMINI_FALLBACK_MODELS, 
+  AGENT_PLATFORM_FALLBACK_MODELS 
+} from "../utils/constants";
 import { formatAIContentForPrompt } from "../data/aiCompetencyDB";
 import { LessonType, getStructurePromptForType, getTypeSpecificInstructions } from "../data/lessonTypeDB";
 import {
@@ -11,15 +15,20 @@ import {
 } from "./lessonQuality";
 
 /**
- * Chuỗi model dự phòng theo api.md. Model người dùng chọn luôn được đưa lên
- * đầu bởi getOrderedModels(), kể cả khi model đó không nằm trong danh sách này.
+ * Client factory tập trung duy nhất cho mọi lệnh gọi AI.
+ * Nếu provider là 'agent-platform', bật cờ vertexai: true để SDK định tuyến sang aiplatform.googleapis.com
  */
-export const FALLBACK_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-3.1-pro-preview',
-  'gemini-2.5-flash',
-] as const;
+export const createGoogleAiClient = (
+  apiKey: string,
+  provider: AiProvider = 'gemini'
+): GoogleGenAI => {
+  if (provider === 'agent-platform') {
+    return new GoogleGenAI({ vertexai: true, apiKey });
+  }
+  return new GoogleGenAI({ apiKey });
+};
+
+export const FALLBACK_MODELS = GEMINI_FALLBACK_MODELS;
 
 export type ApiErrorType =
   | 'INVALID_API_KEY'
@@ -40,24 +49,40 @@ const getErrorStatus = (error: any): number | undefined => {
   return Number.isFinite(status) ? status : undefined;
 };
 
-export const getOrderedModels = (selectedModel?: string): string[] => {
+export const getOrderedModels = (
+  selectedModel?: string, 
+  provider: AiProvider = 'gemini'
+): string[] => {
   const preferred = selectedModel?.trim();
+  const fallbackList = provider === 'agent-platform'
+    ? AGENT_PLATFORM_FALLBACK_MODELS
+    : GEMINI_FALLBACK_MODELS;
+
   return Array.from(new Set([
     ...(preferred ? [preferred] : []),
-    ...FALLBACK_MODELS,
+    ...fallbackList,
   ]));
 };
 
 export const shouldFallbackModel = (
-  errorType: ApiErrorType
-): errorType is 'MODEL_OVERLOADED' | 'NOT_FOUND' => (
-  errorType === 'MODEL_OVERLOADED' || errorType === 'NOT_FOUND'
-);
+  errorType: ApiErrorType,
+  provider: AiProvider = 'gemini'
+): boolean => {
+  if (errorType === 'MODEL_OVERLOADED' || errorType === 'NOT_FOUND') {
+    return true;
+  }
+  // Với Agent Platform API, có thể thử model tương thích tiếp theo khi gặp PERMISSION_DENIED
+  if (provider === 'agent-platform' && errorType === 'PERMISSION_DENIED') {
+    return true;
+  }
+  return false;
+};
 
 export interface GeminiFallbackEvent {
   fromModel: string;
   toModel: string;
-  errorType: 'MODEL_OVERLOADED' | 'NOT_FOUND';
+  errorType: ApiErrorType;
+  provider: AiProvider;
 }
 
 export const parseApiError = (error: any): ApiErrorType => {
@@ -73,7 +98,7 @@ export const parseApiError = (error: any): ApiErrorType => {
   const status = getErrorStatus(error);
   const hasStatus = (code: number) => status === code || new RegExp(`\\b${code}\\b`).test(combined);
 
-  // 401 là lỗi xác thực/key. 403 là thiếu quyền và phải được báo riêng.
+  // 401 là lỗi xác thực/key
   if (
     hasStatus(401) ||
     message.includes('API_KEY_INVALID') ||
@@ -83,11 +108,12 @@ export const parseApiError = (error: any): ApiErrorType => {
     return 'INVALID_API_KEY';
   }
 
+  // 403: thiếu quyền
   if (hasStatus(403) || message.includes('PERMISSION_DENIED')) {
     return 'PERMISSION_DENIED';
   }
 
-  // 429 không phải lỗi model và không được fallback sang model khác.
+  // 429 không phải lỗi model và không được fallback sang model khác
   if (
     hasStatus(429) ||
     message.includes('RESOURCE_EXHAUSTED') ||
@@ -101,7 +127,7 @@ export const parseApiError = (error: any): ApiErrorType => {
     return 'INVALID_ARGUMENT';
   }
 
-  // Chỉ lỗi tạm thời 500/503/504 mới được chuyển model.
+  // Lỗi tạm thời 500/503/504 hoặc overloaded
   if (
     hasStatus(500) ||
     hasStatus(503) ||
@@ -133,28 +159,32 @@ export const parseApiError = (error: any): ApiErrorType => {
 
 export class GeminiService {
   private genAI: GoogleGenAI;
+  private apiKey: string;
+  private provider: AiProvider;
   private modelName: string;
   private onFallback?: (event: GeminiFallbackEvent) => void;
 
   constructor(
     apiKey: string,
+    provider: AiProvider = 'gemini',
     model: string = 'gemini-3.6-flash',
     onFallback?: (event: GeminiFallbackEvent) => void
   ) {
-    this.genAI = new GoogleGenAI({ apiKey });
+    this.apiKey = apiKey;
+    this.provider = provider;
+    this.genAI = createGoogleAiClient(apiKey, provider);
     this.modelName = model;
     this.onFallback = onFallback;
   }
 
   /**
-   * Chỉ chuyển model với lỗi tạm thời hoặc model 404. Các lỗi key, quyền,
-   * quota, payload và lỗi không xác định dừng ngay theo quy tắc trong api.md.
+   * Mọi request generateContent đều đi qua hàm fallback duy nhất này.
    */
   private async callWithFallback<T>(
     fn: (modelName: string) => Promise<T>,
     preferredModel: string = this.modelName
   ): Promise<T> {
-    const modelsToTry = getOrderedModels(preferredModel);
+    const modelsToTry = getOrderedModels(preferredModel, this.provider);
 
     let lastError: any;
 
@@ -163,14 +193,14 @@ export class GeminiService {
       try {
         const result = await fn(model);
         if (index > 0) {
-          console.info(`Gemini fallback thành công với model ${model}.`);
+          console.info(`[${this.provider}] Fallback thành công với model ${model}.`);
         }
         return result;
       } catch (err: any) {
         lastError = err;
         const errorType = parseApiError(err);
 
-        if (!shouldFallbackModel(errorType)) {
+        if (!shouldFallbackModel(errorType, this.provider)) {
           throw new Error(this.formatError(err));
         }
 
@@ -180,9 +210,10 @@ export class GeminiService {
             fromModel: model,
             toModel: nextModel,
             errorType,
+            provider: this.provider,
           });
           console.warn(
-            `Model ${model} gặp ${errorType}; tự động chuyển sang ${nextModel}.`
+            `[${this.provider}] Model ${model} gặp ${errorType}; tự động chuyển sang ${nextModel}.`
           );
         }
       }
@@ -203,6 +234,9 @@ export class GeminiService {
     }
 
     if (errorType === 'PERMISSION_DENIED') {
+      if (this.provider === 'agent-platform') {
+        return 'API Key chưa được cấp quyền truy cập Agent Platform API hoặc model này. Vui lòng kiểm tra lại API restrictions, billing và quyền dự án trong Google Cloud Console.';
+      }
       return 'API key không có quyền truy cập Gemini API. Hãy tạo auth key mới trong Google AI Studio.';
     }
 
@@ -211,11 +245,11 @@ export class GeminiService {
     }
 
     if (errorType === 'INVALID_ARGUMENT') {
-      return 'Yêu cầu gửi tới Gemini không hợp lệ. Vui lòng kiểm tra nội dung đầu vào hoặc cấu hình model.';
+      return 'Yêu cầu gửi tới AI không hợp lệ. Vui lòng kiểm tra nội dung đầu vào hoặc cấu hình model.';
     }
 
     if (errorType === 'MODEL_OVERLOADED') {
-      return 'Các model Google đang quá tải hoặc tạm thời không khả dụng. App đã thử toàn bộ model dự phòng; vui lòng thử lại sau.';
+      return 'Các model AI đang quá tải hoặc tạm thời không khả dụng. App đã thử toàn bộ model dự phòng; vui lòng thử lại sau.';
     }
 
     if (errorType === 'NOT_FOUND') {

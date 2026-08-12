@@ -1,3 +1,5 @@
+export type AiProvider = 'gemini' | 'agent-platform';
+
 export interface LessonInfo {
   tiet: number;
   tuan: number;
@@ -8,6 +10,9 @@ export interface LessonInfo {
 
 export interface AppConfig {
   apiKey: string;
+  geminiApiKey: string;
+  agentPlatformApiKey: string;
+  provider: AiProvider;
   model: string;
   lessonType: 'standard' | 'ncbh' | 'stem';
   schoolLevel: string;

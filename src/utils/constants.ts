@@ -1,14 +1,51 @@
 export const APP_NAME = "TRỢ LÝ TẠO GIÁO ÁN";
 
-export const MODELS = [
-  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', desc: 'Chất lượng cao nhất — mặc định' },
-  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', desc: 'Mạnh, ổn định, dự phòng chất lượng cao' },
-  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', desc: 'Nhanh, tiết kiệm, phù hợp tài liệu dài' },
-  { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', desc: 'Dự phòng tương thích' },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Dự phòng cũ, sắp ngừng hỗ trợ' },
+export type AiProvider = 'gemini' | 'agent-platform';
+
+export interface ModelOption {
+  id: string;
+  name: string;
+  desc: string;
+  provider: AiProvider;
+}
+
+export const GEMINI_MODELS: ModelOption[] = [
+  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', desc: 'Chất lượng cao nhất — mặc định', provider: 'gemini' },
+  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', desc: 'Mạnh, ổn định, dự phòng chất lượng cao', provider: 'gemini' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', desc: 'Nhanh, tiết kiệm, trích xuất tài liệu tốt', provider: 'gemini' },
+  { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', desc: 'Dự phòng tương thích', provider: 'gemini' },
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Dự phòng cuối chuỗi', provider: 'gemini' },
 ];
 
-export const DEFAULT_MODEL = 'gemini-3.6-flash';
+export const AGENT_PLATFORM_MODELS: ModelOption[] = [
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Mặc định Agent Platform — nhanh, ổn định', provider: 'agent-platform' },
+  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite', desc: 'Nhanh, chi phí tối ưu', provider: 'agent-platform' },
+  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', desc: 'Suy luận mạnh, xử lý tài liệu dài', provider: 'agent-platform' },
+  { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview', desc: 'Thế hệ 3.x trên Agent Platform', provider: 'agent-platform' },
+];
+
+export const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+] as const;
+
+export const AGENT_PLATFORM_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
+  'gemini-3.1-pro-preview',
+] as const;
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
+export const DEFAULT_AGENT_PLATFORM_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_MODEL = DEFAULT_GEMINI_MODEL;
+
+// Pattern helper supporting both AIzaSy... and AQ... keys
+export const GOOGLE_AI_API_KEY_PATTERN = /^(?:AIzaSy|AQ)\S{8,}$/;
+
 
 export const LESSON_STRUCTURE_PROMPT = `
 HEADER: Bảng 2 cột gồm Trường / Tổ / Họ và tên giáo viên / Ngày soạn / Ngày bắt đầu dạy / Thứ tự tiết

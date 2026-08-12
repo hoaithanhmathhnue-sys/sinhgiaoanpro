@@ -46,8 +46,8 @@ import { downloadAllAsZip } from './services/zipService';
 import { MathMode } from './services/docxGenerator';
 import { saveSession, loadSession, clearSession, saveToHistory, loadHistory, removeFromHistory, clearHistory, formatRelativeTime, getLessonTypeName, HistoryEntry } from './services/sessionService';
 
-import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep } from './types';
-import { DEFAULT_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/constants';
+import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep, AiProvider } from './types';
+import { DEFAULT_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_AGENT_PLATFORM_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/constants';
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
@@ -56,9 +56,19 @@ import { validateLogin, AccountInfo } from './data/accounts';
 
 export default function App() {
   // State
+  const savedProvider = (localStorage.getItem('google_ai_provider') as AiProvider) || 'gemini';
+  const initialProvider: AiProvider = (savedProvider === 'vertex' as any) ? 'gemini' : savedProvider;
+  const geminiKey = localStorage.getItem('gemini_api_key') || '';
+  const agentPlatformKey = localStorage.getItem('agent_platform_api_key') || '';
+  const initialApiKey = initialProvider === 'agent-platform' ? agentPlatformKey : geminiKey;
+  const initialModel = localStorage.getItem('gemini_model') || (initialProvider === 'agent-platform' ? DEFAULT_AGENT_PLATFORM_MODEL : DEFAULT_GEMINI_MODEL);
+
   const [config, setConfig] = useState<AppConfig>({
-    apiKey: localStorage.getItem('gemini_api_key') || '',
-    model: localStorage.getItem('gemini_model') || DEFAULT_MODEL,
+    apiKey: initialApiKey,
+    geminiApiKey: geminiKey,
+    agentPlatformApiKey: agentPlatformKey,
+    provider: initialProvider,
+    model: initialModel,
     lessonType: (localStorage.getItem('lesson_type') as LessonType) || 'standard',
     schoolLevel: localStorage.getItem('school_level') || '',
     classLevel: localStorage.getItem('class_level') || '',
@@ -219,7 +229,19 @@ export default function App() {
   const saveConfig = (newConfig: Partial<AppConfig>) => {
     const updated = { ...config, ...newConfig };
     setConfig(updated);
-    if (newConfig.apiKey !== undefined) localStorage.setItem('gemini_api_key', newConfig.apiKey);
+    if (newConfig.provider !== undefined) {
+      localStorage.setItem('google_ai_provider', newConfig.provider);
+      localStorage.setItem('google_ai_provider_selection_source', 'manual');
+    }
+    if (newConfig.geminiApiKey !== undefined) localStorage.setItem('gemini_api_key', newConfig.geminiApiKey);
+    if (newConfig.agentPlatformApiKey !== undefined) localStorage.setItem('agent_platform_api_key', newConfig.agentPlatformApiKey);
+    if (newConfig.apiKey !== undefined) {
+      if (updated.provider === 'agent-platform') {
+        localStorage.setItem('agent_platform_api_key', newConfig.apiKey);
+      } else {
+        localStorage.setItem('gemini_api_key', newConfig.apiKey);
+      }
+    }
     if (newConfig.model !== undefined) localStorage.setItem('gemini_model', newConfig.model);
     if (newConfig.schoolLevel !== undefined) localStorage.setItem('school_level', newConfig.schoolLevel);
     if (newConfig.classLevel !== undefined) localStorage.setItem('class_level', newConfig.classLevel);
@@ -321,12 +343,16 @@ export default function App() {
 
   const createGeminiService = () => new GeminiService(
     config.apiKey,
+    config.provider,
     config.model,
-    ({ fromModel, toModel, errorType }) => {
+    ({ fromModel, toModel, errorType, provider }) => {
       const reason = errorType === 'NOT_FOUND'
         ? 'không còn khả dụng'
+        : errorType === 'PERMISSION_DENIED'
+        ? 'chưa được cấp quyền'
         : 'đang quá tải hoặc tạm lỗi';
-      toast.info(`Model ${fromModel} ${reason}. App tự động chuyển sang ${toModel}.`, {
+      const providerName = provider === 'agent-platform' ? 'Agent Platform' : 'Gemini';
+      toast.info(`Model ${fromModel} (${providerName}) ${reason}. App tự động chuyển sang ${toModel}.`, {
         duration: 6000,
         id: 'gemini-model-fallback',
       });
@@ -1750,8 +1776,16 @@ export default function App() {
       <ApiKeyModal 
         isOpen={isApiModalOpen}
         onClose={() => setIsApiModalOpen(false)}
-        onSave={(key) => saveConfig({ apiKey: key })}
-        initialKey={config.apiKey}
+        onSave={(payload) => saveConfig({
+          provider: payload.provider,
+          geminiApiKey: payload.geminiApiKey,
+          agentPlatformApiKey: payload.agentPlatformApiKey,
+          apiKey: payload.apiKey,
+          model: payload.model
+        })}
+        provider={config.provider}
+        geminiApiKey={config.geminiApiKey}
+        agentPlatformApiKey={config.agentPlatformApiKey}
         selectedModel={config.model}
         onModelSelect={(id) => saveConfig({ model: id })}
         forceOpen={!config.apiKey}
