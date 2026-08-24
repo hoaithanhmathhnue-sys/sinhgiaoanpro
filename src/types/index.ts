@@ -23,6 +23,9 @@ export interface AppConfig {
   teacherName: string;
   schoolYear: string;
   enableAiCompetency: boolean;
+  enableDigitalCompetency: boolean;
+  enableForeignLanguage: boolean;
+  enableDisabilityCompetency: boolean;
 }
 
 export interface GenerationStep {

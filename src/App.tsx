@@ -77,7 +77,10 @@ export default function App() {
     departmentName: localStorage.getItem('department_name') || '',
     teacherName: localStorage.getItem('teacher_name') || '',
     schoolYear: localStorage.getItem('school_year') || '2025-2026',
-    enableAiCompetency: localStorage.getItem('enable_ai_competency') !== 'false'
+    enableAiCompetency: localStorage.getItem('enable_ai_competency') !== 'false',
+    enableDigitalCompetency: localStorage.getItem('enable_digital_competency') === 'true',
+    enableForeignLanguage: localStorage.getItem('enable_foreign_language') === 'true',
+    enableDisabilityCompetency: localStorage.getItem('enable_disability_competency') === 'true'
   });
 
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -251,6 +254,9 @@ export default function App() {
     if (newConfig.teacherName !== undefined) localStorage.setItem('teacher_name', newConfig.teacherName);
     if (newConfig.schoolYear !== undefined) localStorage.setItem('school_year', newConfig.schoolYear);
     if (newConfig.enableAiCompetency !== undefined) localStorage.setItem('enable_ai_competency', String(newConfig.enableAiCompetency));
+    if (newConfig.enableDigitalCompetency !== undefined) localStorage.setItem('enable_digital_competency', String(newConfig.enableDigitalCompetency));
+    if (newConfig.enableForeignLanguage !== undefined) localStorage.setItem('enable_foreign_language', String(newConfig.enableForeignLanguage));
+    if (newConfig.enableDisabilityCompetency !== undefined) localStorage.setItem('enable_disability_competency', String(newConfig.enableDisabilityCompetency));
     if (newConfig.lessonType !== undefined) localStorage.setItem('lesson_type', newConfig.lessonType);
     // Auto-clear classLevel if schoolLevel changes and class is not in new level
     if (newConfig.schoolLevel !== undefined && newConfig.schoolLevel !== config.schoolLevel) {
@@ -530,6 +536,9 @@ export default function App() {
               classLevel: config.classLevel,
               subjectName: config.subjectName,
               enableAiCompetency: config.enableAiCompetency,
+              enableDigitalCompetency: config.enableDigitalCompetency,
+              enableForeignLanguage: config.enableForeignLanguage,
+              enableDisabilityCompetency: config.enableDisabilityCompetency,
               lessonType: config.lessonType
             },
             refText,
@@ -637,6 +646,9 @@ export default function App() {
           classLevel: config.classLevel,
           subjectName: config.subjectName,
           enableAiCompetency: config.enableAiCompetency,
+          enableDigitalCompetency: config.enableDigitalCompetency,
+          enableForeignLanguage: config.enableForeignLanguage,
+          enableDisabilityCompetency: config.enableDisabilityCompetency,
           lessonType: config.lessonType
         },
         refText,
@@ -1214,7 +1226,7 @@ export default function App() {
               <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
                 <div className="space-y-0.5">
                   <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực trí tuệ nhân tạo (AI) vào giáo án</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp năng lực AI theo QĐ 3439/QĐ-BGDĐT — tra cứu chính xác theo lớp và môn học</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp năng lực AI theo 2422/QĐ-BGDĐT — tra cứu chính xác theo lớp và môn học</p>
                 </div>
                 <button
                   type="button"
@@ -1225,6 +1237,63 @@ export default function App() {
                 >
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
                     config.enableAiCompetency ? 'translate-x-6' : 'translate-x-1'
+                  }`} />
+                </button>
+              </div>
+
+              {/* Toggle năng lực số */}
+              <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực số</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp Khung năng lực số theo TT 02/2025/TT-BGDĐT — 6 miền năng lực, 24 năng lực thành phần</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveConfig({ enableDigitalCompetency: !config.enableDigitalCompetency })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    config.enableDigitalCompetency ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
+                  }`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    config.enableDigitalCompetency ? 'translate-x-6' : 'translate-x-1'
+                  }`} />
+                </button>
+              </div>
+
+              {/* Toggle năng lực ngoại ngữ */}
+              <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực ngoại ngữ</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp tiếng Anh chuyên ngành theo phương pháp CLIL — QĐ 2371/QĐ-TTg</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveConfig({ enableForeignLanguage: !config.enableForeignLanguage })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    config.enableForeignLanguage ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-600'
+                  }`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    config.enableForeignLanguage ? 'translate-x-6' : 'translate-x-1'
+                  }`} />
+                </button>
+              </div>
+
+              {/* Toggle năng lực cho HS khuyết tật */}
+              <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Thêm năng lực cho HS khuyết tật</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tích hợp giáo dục hòa nhập — điều chỉnh nội dung, KHGDCN cho học sinh khuyết tật</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveConfig({ enableDisabilityCompetency: !config.enableDisabilityCompetency })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    config.enableDisabilityCompetency ? 'bg-amber-600' : 'bg-gray-300 dark:bg-gray-600'
+                  }`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    config.enableDisabilityCompetency ? 'translate-x-6' : 'translate-x-1'
                   }`} />
                 </button>
               </div>

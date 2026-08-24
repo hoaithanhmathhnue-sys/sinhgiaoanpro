@@ -1,6 +1,6 @@
 /**
- * Cơ sở dữ liệu Năng lực Trí tuệ Nhân tạo (AI) theo QĐ 3439/QĐ-BGDĐT
- * Nguồn: Quyết định 3439/QĐ-BGDĐT ngày 15/12/2025 của Bộ GDĐT
+ * Cơ sở dữ liệu Năng lực Trí tuệ Nhân tạo (AI) theo QĐ 2422/QĐ-BGDĐT
+ * Nguồn: Quyết định 2422/QĐ-BGDĐT của Bộ GDĐT
  * + Khung năng lực AI UNESCO dành cho học sinh
  * 
  * Dữ liệu được chuyển từ khbdnlstht-main/constants.ts
@@ -34,7 +34,7 @@ export interface AITopicStructure {
 }
 
 // ============================================
-// Sheet 1: Nội dung khái quát theo lớp (toàn bộ 113 dòng từ QĐ3439)
+// Sheet 1: Nội dung khái quát theo lớp (toàn bộ 113 dòng từ QĐ2422)
 // ============================================
 
 export const AI_QD3439_CONTENT: AIContentEntry[] = [
@@ -266,7 +266,7 @@ export function formatAIContentForPrompt(grade: number, subjectName: string): st
   else capHoc = "THPT";
 
   let result = `\n## KHUNG NỘI DUNG GIÁO DỤC TRÍ TUỆ NHÂN TẠO - LỚP ${grade} (${capHoc})`;
-  result += `\n(Theo QĐ 3439/QĐ-BGDĐT ngày 15/12/2025 của Bộ GDĐT)\n`;
+  result += `\n(Theo QĐ 2422/QĐ-BGDĐT của Bộ GDĐT)\n`;
 
   // Phần 1: Nội dung AI cụ thể cho lớp + môn
   result += `\n### NỘI DUNG AI PHÙ HỢP VỚI LỚP ${grade} VÀ MÔN ${subjectName.toUpperCase()}:\n`;

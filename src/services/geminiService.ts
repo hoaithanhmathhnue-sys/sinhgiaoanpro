@@ -394,7 +394,7 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
-    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean, lessonType?: LessonType },
+    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean, enableDigitalCompetency?: boolean, enableForeignLanguage?: boolean, enableDisabilityCompetency?: boolean, lessonType?: LessonType },
     referenceText?: string,
     textbookText?: string,
     teachingMethodsPrompt?: string,
@@ -485,7 +485,7 @@ YÊU CẦU BẮT BUỘC:
 - Ngôn ngữ: Tiếng Việt chuẩn giáo dục
 - Dùng markdown formatting: **bold** cho tiêu đề, - cho bullet, | | cho bảng
 - TUYỆT ĐỐI KHÔNG dùng HTML tags (<p>, <b>, <font>, <br>, <table>, <tr>, <td>...). CHỈ dùng markdown thuần.
-- TUYỆT ĐỐI KHÔNG in mã nội bộ, mã trích dẫn hệ thống vào giáo án. Cấm các mã dạng: THPT_NL_CHUNG_xx, THPT_PC_xx, THCS_NL_xx, TH_PC_xx, [A1], [C2], (Theo QĐ 3439/QĐ-BGDĐT), YCCD, v.v. Chỉ viết NỘI DUNG bằng ngôn ngữ tự nhiên.
+- TUYỆT ĐỐI KHÔNG in mã nội bộ, mã trích dẫn hệ thống vào giáo án. Cấm các mã dạng: THPT_NL_CHUNG_xx, THPT_PC_xx, THCS_NL_xx, TH_PC_xx, [A1], [C2], (Theo QĐ 2422/QĐ-BGDĐT), YCCD, v.v. Chỉ viết NỘI DUNG bằng ngôn ngữ tự nhiên.
 - TUYỆT ĐỐI KHÔNG dùng dấu gạch ngang "------" hay "--------" làm nội dung ô bảng hoặc placeholder. Nếu ô bảng chưa có dữ liệu, viết nội dung mẫu cụ thể hoặc để trống.
 - Các công thức toán học, vật lý, hóa học PHẢI viết bằng cú pháp LaTeX chuẩn:
   + Công thức inline (trong dòng văn bản): dùng $...$ ví dụ: $\\frac{1}{2}mv^2$, $\\sqrt{x^2+y^2}$, $a^2 + b^2 = c^2$
@@ -500,7 +500,7 @@ ${schoolInfo.enableAiCompetency ? (() => {
   const grade = gradeMatch ? parseInt(gradeMatch[1]) : 0;
   const aiFrameworkData = grade > 0 ? formatAIContentForPrompt(grade, subjectLabel) : '';
   return `
-🤖 NĂNG LỰC TRÍ TUỆ NHÂN TẠO (AI) - TÍCH HỢP VÀO GIÁO ÁN (Theo QĐ 3439/QĐ-BGDĐT):
+🤖 NĂNG LỰC TRÍ TUỆ NHÂN TẠO (AI) - TÍCH HỢP VÀO GIÁO ÁN (Theo QĐ 2422/QĐ-BGDĐT):
 
 ${aiFrameworkData}
 
@@ -510,11 +510,11 @@ ${aiFrameworkData}
 📍 VỊ TRÍ 1: PHẦN I. MỤC TIÊU (Năng lực AI NGAY SAU Năng lực số)
 ═══════════════════════════════════════════════════════════
 - Trong phần I. MỤC TIÊU, SAU mục NLS (nếu có), thêm:
-  - Năng lực trí tuệ nhân tạo (AI) (Theo QĐ 3439/QĐ-BGDĐT):
+  - Năng lực trí tuệ nhân tạo (AI) (Theo QĐ 2422/QĐ-BGDĐT):
     + [Mã chủ đề]: Nội dung năng lực AI cụ thể cho lớp ${grade > 0 ? grade : schoolInfo.classLevel || ''}
 
 - VÍ DỤ ĐÚNG:
-  - Năng lực trí tuệ nhân tạo (AI) (Theo QĐ 3439/QĐ-BGDĐT):
+  - Năng lực trí tuệ nhân tạo (AI) (Theo QĐ 2422/QĐ-BGDĐT):
     + [A1] Tính chủ động của con người: (nội dung cụ thể phù hợp bài học)
     + [C2] Ứng dụng AI trong học tập: (nội dung cụ thể phù hợp bài học)
 
@@ -531,7 +531,103 @@ ${aiFrameworkData}
 - Hướng dẫn HS sử dụng AI có trách nhiệm, biết phản biện kết quả AI
 - Đề xuất phần mềm, ứng dụng CNTT phù hợp với nội dung bài dạy
 - Lưu ý đạo đức sử dụng AI trong học tập (không gian lận, trích dẫn nguồn)
-- Năng lực AI phải đúng theo nội dung QĐ3439 cho lớp đang soạn
+- Năng lực AI phải đúng theo nội dung QĐ 2422 cho lớp đang soạn
+`;
+})() : ''}
+${schoolInfo.enableDigitalCompetency ? (() => {
+  const gradeMatch2 = (schoolInfo.classLevel || '').match(/(\d+)/);
+  const grade2 = gradeMatch2 ? parseInt(gradeMatch2[1]) : 0;
+  let bacNLS = 'CB1';
+  if (grade2 >= 1 && grade2 <= 3) bacNLS = 'Cơ bản 1 (CB1)';
+  else if (grade2 >= 4 && grade2 <= 5) bacNLS = 'Cơ bản 2 (CB2)';
+  else if (grade2 >= 6 && grade2 <= 7) bacNLS = 'Trung cấp 1 (TC1)';
+  else if (grade2 >= 8 && grade2 <= 9) bacNLS = 'Trung cấp 2 (TC2)';
+  else if (grade2 >= 10 && grade2 <= 11) bacNLS = 'Nâng cao 1 (NC1)';
+  else if (grade2 >= 12) bacNLS = 'Nâng cao 2 (NC2)';
+  return `
+💻 NĂNG LỰC SỐ - TÍCH HỢP VÀO GIÁO ÁN (Theo TT 02/2025/TT-BGDĐT):
+
+🎯 BẬC THÀNH THẠO ÁP DỤNG: ${bacNLS} (Lớp ${grade2 > 0 ? grade2 : schoolInfo.classLevel || ''})
+
+📋 6 MIỀN NĂNG LỰC SỐ:
+- Miền 1: Khai thác thông tin và dữ liệu (truy cập, tìm kiếm, đánh giá, quản lý dữ liệu số)
+- Miền 2: Giao tiếp và hợp tác trong môi trường số (tương tác, chia sẻ, cộng tác trực tuyến)
+- Miền 3: Sáng tạo nội dung số (phát triển, chỉnh sửa, tích hợp tài nguyên số, bản quyền)
+- Miền 4: An toàn trong không gian mạng (bảo vệ thiết bị, dữ liệu, quyền riêng tư)
+- Miền 5: Giải quyết vấn đề (xử lý sự cố kỹ thuật, ứng dụng công nghệ giải quyết vấn đề)
+- Miền 6: Ứng dụng công nghệ mới/AI và định hướng nghề nghiệp số
+
+📍 CÁCH TÍCH HỢP:
+- Trong phần I. MỤC TIÊU, thêm mục "Năng lực số" sau Năng lực chung
+- Chọn 1-2 miền năng lực số phù hợp nhất với nội dung bài học
+- Thiết kế hoạt động thực hành sử dụng công cụ số (phần mềm, ứng dụng, website)
+- Đánh giá qua sản phẩm số: bản trình chiếu, video, sơ đồ tư duy số, bảng số liệu
+- Tích hợp tự nhiên, không gượng ép, phù hợp điều kiện cơ sở vật chất
+`;
+})() : ''}
+${schoolInfo.enableForeignLanguage ? (() => {
+  const subjectForFL = schoolInfo.subjectName || 'môn học';
+  return `
+🌐 NĂNG LỰC NGOẠI NGỮ (TIẾNG ANH) - TÍCH HỢP VÀO GIÁO ÁN (Theo QĐ 2371/QĐ-TTg):
+
+Phương pháp: CLIL (Content and Language Integrated Learning) — Học tập tích hợp nội dung và ngôn ngữ.
+
+📋 QUY TRÌNH TÍCH HỢP:
+
+1. PHẦN I. MỤC TIÊU — thêm mục "Năng lực ngoại ngữ (tiếng Anh chuyên ngành)":
+   - Nhận biết, phát âm chuẩn 4-8 thuật ngữ tiếng Anh cốt lõi của bài học ${subjectForFL}
+   - Đọc hiểu câu hỏi/đề bài song ngữ Anh-Việt ở mức cơ bản
+
+2. PHẦN II. THIẾT BỊ VÀ HỌC LIỆU — bổ sung:
+   - Bảng từ vựng (Word Bank / Vocabulary Box) kèm phiên âm IPA và nghĩa tiếng Việt
+   - Phiếu học tập song ngữ (nếu phù hợp)
+
+3. PHẦN III. CÁC HOẠT ĐỘNG DẠY HỌC — lồng ghép tiếng Anh:
+   - Khởi động: Giới thiệu Hộp từ vựng (Word Bank), cho HS đọc đồng thanh
+   - Hình thành kiến thức: Ghi thuật ngữ tiếng Anh bên cạnh khái niệm mới
+   - Luyện tập: Ít nhất 1 bài tập hoặc 2 câu hỏi trắc nghiệm song ngữ Anh-Việt
+   - Vận dụng: Giao nhiệm vụ tìm hiểu tài liệu mở rộng hoặc sản phẩm có tiêu đề tiếng Anh
+
+⚠️ NGUYÊN TẮC:
+- Kiến thức bộ môn là trung tâm, tiếng Anh là công cụ hỗ trợ
+- Tích hợp tự nhiên, vừa sức, không biến tiết bộ môn thành tiết ngữ pháp
+- Cung cấp từ vựng kèm phiên âm IPA chuẩn và nghĩa tiếng Việt
+- Đánh giá theo hướng khích lệ, không trừ điểm chuyên môn vì tiếng Anh
+`;
+})() : ''}
+${schoolInfo.enableDisabilityCompetency ? (() => {
+  return `
+♿ GIÁO DỤC HÒA NHẬP CHO HỌC SINH KHUYẾT TẬT - TÍCH HỢP VÀO GIÁO ÁN:
+
+📋 HƯỚNG DẪN ĐIỀU CHỈNH GIÁO ÁN CHO HSKT:
+
+1. PHẦN I. MỤC TIÊU — bổ sung:
+   - Mục tiêu điều chỉnh cho HSKT (nếu lớp có HSKT):
+     + Mục tiêu tối thiểu: Các kỹ năng cơ bản để tự phục vụ
+     + Giảm yêu cầu về mức độ đạt được so với HS bình thường
+     + Tích hợp kỹ năng giao tiếp & hợp tác qua hoạt động nhóm nhỏ
+
+2. CÁC HOẠT ĐỘNG DẠY HỌC — điều chỉnh:
+   - Tinh giản, thay thế hoặc miễn giảm nội dung phù hợp dạng tật và mức độ tật
+   - Sử dụng đồ dùng trực quan (que tính, thẻ số, hình ảnh minh họa)
+   - Bố trí HSKT ngồi cạnh bạn học tốt để hỗ trợ
+   - Dành thêm thời gian cho HSKT hoàn thành nhiệm vụ
+
+3. ĐÁNH GIÁ — linh hoạt:
+   - HS khuyết tật nhẹ: Đánh giá như HS bình thường, giảm nhẹ yêu cầu
+   - HS khuyết tật nặng: Đánh giá tiến bộ (Tiến bộ rõ rệt / Có tiến bộ / Ít tiến bộ)
+   - Hình thức: phỏng vấn, quan sát, theo dõi (không chỉ dựa vào bài kiểm tra)
+
+4. KỸ NĂNG ĐẶC THÙ CẦN PHÁT TRIỂN:
+   - Kỹ năng giao tiếp: Biết trao đổi cơ bản với bạn bè và giáo viên
+   - Kỹ năng tự phục vụ: Tự sắp xếp đồ dùng học tập
+   - Kỹ năng xã hội: Biết bày tỏ cảm xúc, tham gia hoạt động nhóm
+
+⚠️ NGUYÊN TẮC:
+- Tôn trọng sự khác biệt, không phân biệt đối xử
+- Điều chỉnh KHÔNG có nghĩa là cắt bỏ hoàn toàn
+- Phối hợp giáo viên bộ môn + giáo viên chủ nhiệm + phụ huynh
+- Khai thác điểm mạnh của từng HSKT
 `;
 })() : ''}
 ${teachingMethodsPrompt || ''}
