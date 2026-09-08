@@ -30,7 +30,7 @@ import {
   Lightbulb,
   Paperclip
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Toaster, toast } from 'sonner';
 
 import { ApiKeyModal } from './components/ApiKeyModal';
@@ -46,12 +46,12 @@ import { downloadAllAsZip } from './services/zipService';
 import { MathMode } from './services/docxGenerator';
 import { saveSession, loadSession, clearSession, saveToHistory, loadHistory, removeFromHistory, clearHistory, formatRelativeTime, getLessonTypeName, HistoryEntry } from './services/sessionService';
 
-import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep, AiProvider } from './types';
+import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep, AiProvider, StandardStructure } from './types';
 import { DEFAULT_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_AGENT_PLATFORM_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/constants';
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
-import { LESSON_TYPES, LessonType } from './data/lessonTypeDB';
+import { LESSON_TYPES, LessonType, STANDARD_5512_STRUCTURES, STANDARD_STRUCTURE_2_PROMPT, getStructurePromptForType } from './data/lessonTypeDB';
 import { validateLogin, AccountInfo } from './data/accounts';
 
 export default function App() {
@@ -70,6 +70,7 @@ export default function App() {
     provider: initialProvider,
     model: initialModel,
     lessonType: (localStorage.getItem('lesson_type') as LessonType) || 'standard',
+    standardStructure: (localStorage.getItem('standard_structure') as StandardStructure) || 'structure1',
     schoolLevel: localStorage.getItem('school_level') || '',
     classLevel: localStorage.getItem('class_level') || '',
     subjectName: localStorage.getItem('subject_name') || '',
@@ -258,6 +259,7 @@ export default function App() {
     if (newConfig.enableForeignLanguage !== undefined) localStorage.setItem('enable_foreign_language', String(newConfig.enableForeignLanguage));
     if (newConfig.enableDisabilityCompetency !== undefined) localStorage.setItem('enable_disability_competency', String(newConfig.enableDisabilityCompetency));
     if (newConfig.lessonType !== undefined) localStorage.setItem('lesson_type', newConfig.lessonType);
+    if (newConfig.standardStructure !== undefined) localStorage.setItem('standard_structure', newConfig.standardStructure);
     // Auto-clear classLevel if schoolLevel changes and class is not in new level
     if (newConfig.schoolLevel !== undefined && newConfig.schoolLevel !== config.schoolLevel) {
       const validClasses = CLASS_OPTIONS[newConfig.schoolLevel] || [];
@@ -376,7 +378,7 @@ export default function App() {
       return;
     }
     const hasManualEntries = manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim());
-    if (!sampleFile) {
+    if (!sampleFile && config.lessonType !== 'standard') {
       toast.error("Vui lòng tải lên giáo án mẫu!");
       return;
     }
@@ -407,10 +409,18 @@ export default function App() {
     try {
       // Step 1: Analyze Sample
       updateStep('analyze-sample', 'processing');
-      const sampleResult = await parseFileAdvanced(sampleFile);
-      const sampleText = sampleResult.type === 'text' ? (sampleResult.text || '') : '';
-      const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
-      const structure = await gemini.analyzeSample(sampleText, sampleImageData);
+      let structure = '';
+      if (sampleFile) {
+        const sampleResult = await parseFileAdvanced(sampleFile);
+        const sampleText = sampleResult.type === 'text' ? (sampleResult.text || '') : '';
+        const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
+        structure = await gemini.analyzeSample(sampleText, sampleImageData);
+      } else {
+        // Tự động sử dụng cấu trúc mẫu chuẩn được tích hợp sẵn
+        structure = config.lessonType === 'standard'
+          ? (config.standardStructure === 'structure2' ? STANDARD_STRUCTURE_2_PROMPT : LESSON_STRUCTURE_PROMPT)
+          : getStructurePromptForType(config.lessonType);
+      }
       setSampleStructure(structure);
       sessionStorage.setItem('sample_structure', structure);
       updateStep('analyze-sample', 'completed');
@@ -539,7 +549,8 @@ export default function App() {
               enableDigitalCompetency: config.enableDigitalCompetency,
               enableForeignLanguage: config.enableForeignLanguage,
               enableDisabilityCompetency: config.enableDisabilityCompetency,
-              lessonType: config.lessonType
+              lessonType: config.lessonType,
+              standardStructure: config.standardStructure
             },
             refText,
             textbookText,
@@ -617,8 +628,11 @@ export default function App() {
     const gemini = createGeminiService();
     const lesson = lessons[index];
     
-    // Fallback: nếu sampleStructure rỗng, dùng cấu trúc chuẩn mặc định
-    const structureToUse = sampleStructure || sessionStorage.getItem('sample_structure') || LESSON_STRUCTURE_PROMPT;
+    // Fallback: nếu sampleStructure rỗng, dùng cấu trúc chuẩn theo loại giáo án và cấu trúc 5512
+    const defaultStructure = config.lessonType === 'standard'
+      ? (config.standardStructure === 'structure2' ? STANDARD_STRUCTURE_2_PROMPT : LESSON_STRUCTURE_PROMPT)
+      : getStructurePromptForType(config.lessonType);
+    const structureToUse = sampleStructure || sessionStorage.getItem('sample_structure') || defaultStructure;
     
     setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, status: 'generating' } : l));
     
@@ -649,7 +663,8 @@ export default function App() {
           enableDigitalCompetency: config.enableDigitalCompetency,
           enableForeignLanguage: config.enableForeignLanguage,
           enableDisabilityCompetency: config.enableDisabilityCompetency,
-          lessonType: config.lessonType
+          lessonType: config.lessonType,
+          standardStructure: config.standardStructure
         },
         refText,
         textbookText,
@@ -675,21 +690,28 @@ export default function App() {
     const gemini = createGeminiService();
 
     if (stepId === 'analyze-sample') {
-      if (!sampleFile) {
+      if (!sampleFile && config.lessonType !== 'standard') {
         toast.error('Vui lòng tải lên giáo án mẫu trước!');
         return;
       }
       setIsGenerating(true);
       updateStep('analyze-sample', 'processing');
       try {
-        const sampleResult = await parseFileAdvanced(sampleFile);
-        const sampleText = sampleResult.type === 'text' ? (sampleResult.text || '') : '';
-        const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
-        const structure = await gemini.analyzeSample(sampleText, sampleImageData);
+        let structure = '';
+        if (sampleFile) {
+          const sampleResult = await parseFileAdvanced(sampleFile);
+          const sampleText = sampleResult.type === 'text' ? (sampleResult.text || '') : '';
+          const sampleImageData = sampleResult.type === 'image' ? sampleResult.imageData : undefined;
+          structure = await gemini.analyzeSample(sampleText, sampleImageData);
+        } else {
+          structure = config.lessonType === 'standard'
+            ? (config.standardStructure === 'structure2' ? STANDARD_STRUCTURE_2_PROMPT : LESSON_STRUCTURE_PROMPT)
+            : getStructurePromptForType(config.lessonType);
+        }
         setSampleStructure(structure);
         sessionStorage.setItem('sample_structure', structure);
         updateStep('analyze-sample', 'completed');
-        toast.success('Phân tích cấu trúc mẫu thành công!');
+        toast.success('Cập nhật cấu trúc mẫu thành công!');
       } catch (err: any) {
         updateStep('analyze-sample', 'error', err.message);
         toast.error('Lỗi phân tích: ' + (err.message || 'Không xác định'));
@@ -764,6 +786,7 @@ export default function App() {
         schoolLevel: config.schoolLevel || '',
         classLevel: config.classLevel || '',
         lessonType: config.lessonType || 'standard',
+        standardStructure: config.standardStructure,
         totalLessons: lessons.length,
         completedLessons: completedLessons.length,
         lessons: lessons,
@@ -898,7 +921,7 @@ export default function App() {
                                 {entry.subject || 'Chưa rõ môn'}{entry.classLevel ? ` — ${entry.classLevel}` : ''}
                               </span>
                               <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500 font-medium">
-                                {getLessonTypeName(entry.lessonType)}
+                                {getLessonTypeName(entry.lessonType, entry.standardStructure)}
                               </span>
                             </div>
                             <div className="flex items-center gap-2 mt-0.5">
@@ -1067,6 +1090,80 @@ export default function App() {
                   </button>
                 ))}
               </div>
+
+              {/* Sub-options: Lựa chọn Cấu trúc 1 hoặc Cấu trúc 2 khi chọn SOẠN KHBD 5512 */}
+              {config.lessonType === 'standard' && (
+                <div className="mt-4 pt-4 border-t border-teal-100 dark:border-teal-900/40 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block w-2.5 h-2.5 rounded-full bg-teal-500 animate-pulse" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+                        Chọn cấu trúc Kế hoạch bài dạy 5512:
+                      </span>
+                    </div>
+                    <span className="text-xs text-teal-600 dark:text-teal-400 font-medium">
+                      {(config.standardStructure || 'structure1') === 'structure2' ? 'Đang chọn: Cấu trúc 2' : 'Đang chọn: Cấu trúc 1'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {STANDARD_5512_STRUCTURES.map((struct) => {
+                      const isSelected = (config.standardStructure || 'structure1') === struct.id;
+                      return (
+                        <div
+                          key={struct.id}
+                          onClick={() => saveConfig({ standardStructure: struct.id })}
+                          className={cn(
+                            "cursor-pointer relative p-3.5 rounded-xl border-2 transition-all duration-200 text-left",
+                            isSelected
+                              ? "border-teal-500 bg-teal-50/50 dark:bg-teal-950/20 shadow-md shadow-teal-500/10 ring-2 ring-teal-500/20"
+                              : "border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-gray-300 dark:hover:border-gray-700"
+                          )}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div className="mt-0.5 flex-shrink-0">
+                              <span className={cn(
+                                "w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors",
+                                isSelected ? "border-teal-600 bg-teal-600 text-white" : "border-gray-300 dark:border-gray-600"
+                              )}>
+                                {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                              </span>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+                                <span className="font-bold text-sm text-gray-900 dark:text-white">
+                                  {struct.shortName}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-teal-100/70 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                                  {struct.badge}
+                                </span>
+                              </div>
+                              <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed mb-2.5">
+                                {struct.desc}
+                              </p>
+                              <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800 text-[11px]">
+                                <span className="text-gray-400 font-mono">
+                                  {struct.sampleFileName}
+                                </span>
+                                <a
+                                  href={struct.id === 'structure2' ? '/templates/mau_khbd_cau_truc_2.docx' : '/templates/mau_giao_an_cau_truc_1.docx'}
+                                  download={struct.sampleFileName}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 font-semibold text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors p-0.5"
+                                  title={`Tải về file ${struct.sampleFileName}`}
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  Tải file mẫu .docx
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </motion.div>
 
             {/* Step 1: Upload */}
@@ -1084,13 +1181,25 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FileUploader 
-                  label="Giáo án mẫu (.docx, .pdf)"
-                  description="Để AI học cấu trúc giáo án của bạn"
-                  file={sampleFile}
-                  onFileSelect={setSampleFile}
-                  required
-                />
+                <div className="space-y-1.5">
+                  <FileUploader 
+                    label="Giáo án mẫu (.docx, .pdf)"
+                    description={
+                      config.lessonType === 'standard'
+                        ? `Mẫu hệ thống sẵn có: ${config.standardStructure === 'structure2' ? 'Cấu trúc 2 (MẪU KHBD CẤU TRÚC 2.docx)' : 'Cấu trúc 1 (MẪU GIÁO ÁN.docx)'} — hoặc tải file riêng`
+                        : "Để AI học cấu trúc giáo án của bạn"
+                    }
+                    file={sampleFile}
+                    onFileSelect={setSampleFile}
+                    required={config.lessonType !== 'standard'}
+                  />
+                  {config.lessonType === 'standard' && !sampleFile && (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-900/20 text-teal-700 dark:text-teal-300 text-xs border border-teal-200/60 dark:border-teal-800/40">
+                      <span className="font-semibold">✓ Đã sẵn sàng:</span>
+                      <span>Hệ thống sẽ dùng mẫu {(config.standardStructure || 'structure1') === 'structure2' ? 'Cấu trúc 2 (gọn 2 mục)' : 'Cấu trúc 1 (chuẩn 4 mục)'}. Bạn có thể bắt đầu soạn ngay!</span>
+                    </div>
+                  )}
+                </div>
                 <FileUploader 
                   label="Phân phối chương trình (.docx, .pdf)"
                   description="Đối chiếu tiết học, nội dung (tùy chọn nếu đã khai báo thủ công)"
@@ -1548,7 +1657,7 @@ export default function App() {
               <div className="flex gap-3 mt-4">
                 <button 
                   onClick={startGeneration}
-                  disabled={isGenerating || showLessonSelector || !sampleFile || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
+                  disabled={isGenerating || showLessonSelector || (!sampleFile && config.lessonType !== 'standard') || !config.schoolLevel || !config.classLevel || (!scheduleFile && !manualEntries.some(e => e.loai === 'bai' ? e.tenBai?.trim() : e.tiet?.trim()))}
                   className="btn-3d btn-3d-teal flex-1"
                 >
                   {isGenerating ? (

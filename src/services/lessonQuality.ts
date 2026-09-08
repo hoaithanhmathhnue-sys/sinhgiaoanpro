@@ -1,9 +1,11 @@
 import { LessonType } from '../data/lessonTypeDB';
+import { StandardStructure } from '../types';
 
 export interface LessonQualityOptions {
   subjectName: string;
   durationPeriods: number;
   lessonType: LessonType;
+  standardStructure?: StandardStructure;
   hasTextbook: boolean;
 }
 
@@ -238,6 +240,7 @@ YÊU CẦU RIÊNG CHO MÔN ${options.subjectName.toUpperCase()}:
 
 export function assessLessonQuality(content: string, options: LessonQualityOptions): LessonQualityAssessment {
   const subjectKind = getSubjectKind(options.subjectName);
+  const isStructure2 = options.lessonType === 'standard' && options.standardStructure === 'structure2';
   const periods = Math.max(1, Math.min(10, options.durationPeriods || 1));
   const minWords = Math.min(7000, 1500 + (periods - 1) * 700);
   const requiredSteps = options.lessonType === 'stem' ? 5 : Math.min(9, 6 + Math.floor((periods - 1) / 2));
@@ -253,7 +256,9 @@ export function assessLessonQuality(content: string, options: LessonQualityOptio
     solutionCount: countMatches(content, /(?:lời giải|hướng dẫn giải|giải chi tiết|đáp án)/giu),
     exerciseCount: countMatches(content, /(?:câu|bài tập|bài toán)\s*(?:số\s*)?\d+/giu),
     stepOneCount: countMatches(content, /bước\s*1/giu),
-    productCount: countMatches(content, /(?:^|\n)\s*(?:\*\*)?c[.)]\s*sản phẩm|\bsản phẩm\s*:/gimu),
+    productCount: isStructure2
+      ? countMatches(content, /(?:^|\n)\s*(?:\*\*)?(?:c[.)]\s*sản phẩm|\bsản phẩm\s*:|\bsản phẩm là\b|\bđáp án\s*:|\blời giải\s*:)/gimu)
+      : countMatches(content, /(?:^|\n)\s*(?:\*\*)?c[.)]\s*sản phẩm|\bsản phẩm\s*:/gimu),
     questionCount: countMatches(content, /\?/g),
     placeholderCount: countMatches(
       content,
@@ -269,7 +274,10 @@ export function assessLessonQuality(content: string, options: LessonQualityOptio
     issues.push(`Mới có ${stats.stepOneCount} quy trình tổ chức đầy đủ; cần ít nhất ${requiredSteps} tiểu hoạt động có 4 bước.`);
   }
   if (stats.productCount < requiredProducts) {
-    issues.push(`Mới có ${stats.productCount} mục Sản phẩm cụ thể; cần ít nhất ${requiredProducts}.`);
+    issues.push(isStructure2
+      ? `Mới có ${stats.productCount} mục kết quả/sản phẩm học tập cụ thể trong các bước; cần ít nhất ${requiredProducts}.`
+      : `Mới có ${stats.productCount} mục Sản phẩm cụ thể; cần ít nhất ${requiredProducts}.`
+    );
   }
   if (stats.questionCount < 5) {
     issues.push('Nhiệm vụ/câu hỏi dành cho học sinh còn quá ít hoặc chưa được viết thành câu cụ thể.');

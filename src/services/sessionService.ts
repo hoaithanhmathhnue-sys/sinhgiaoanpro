@@ -3,7 +3,7 @@
  * Lưu phiên làm việc + lịch sử sinh giáo án vào localStorage
  */
 
-import { GeneratedLesson, LessonInfo, GenerationStep } from '../types';
+import { GeneratedLesson, LessonInfo, GenerationStep, StandardStructure } from '../types';
 
 export interface SessionData {
   /** Timestamp tạo phiên */
@@ -20,6 +20,8 @@ export interface SessionData {
   steps: GenerationStep[];
   /** Các index đã chọn */
   selectedIndices: number[];
+  /** Cấu trúc 5512 đã chọn (nếu có) */
+  standardStructure?: StandardStructure;
 }
 
 export interface HistoryEntry {
@@ -30,6 +32,7 @@ export interface HistoryEntry {
   schoolLevel: string;
   classLevel: string;
   lessonType: string;
+  standardStructure?: StandardStructure;
   /** Tổng số tiết */
   totalLessons: number;
   /** Số tiết đã hoàn thành */
@@ -155,10 +158,13 @@ export function formatRelativeTime(isoDate: string): string {
 /**
  * Lấy tên loại giáo án hiển thị
  */
-export function getLessonTypeName(type: string): string {
+export function getLessonTypeName(type: string, standardStructure?: string): string {
   switch (type) {
     case 'ncbh': return 'NCBH';
     case 'stem': return 'STEM';
-    default: return 'KHBD 5512';
+    default:
+      if (standardStructure === 'structure2') return 'KHBD 5512 (Cấu trúc 2)';
+      if (standardStructure === 'structure1') return 'KHBD 5512 (Cấu trúc 1)';
+      return 'KHBD 5512';
   }
 }

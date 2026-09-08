@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import { LessonInfo, AiProvider } from "../types";
+import { LessonInfo, AiProvider, StandardStructure } from "../types";
 import { 
   LESSON_STRUCTURE_PROMPT, 
   GEMINI_FALLBACK_MODELS, 
@@ -394,7 +394,7 @@ Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong mar
   async generateLesson(
     lesson: LessonInfo, 
     structure: string, 
-    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean, enableDigitalCompetency?: boolean, enableForeignLanguage?: boolean, enableDisabilityCompetency?: boolean, lessonType?: LessonType },
+    schoolInfo: { school: string, dept: string, teacher: string, year: string, level?: string, classLevel?: string, subjectName?: string, enableAiCompetency?: boolean, enableDigitalCompetency?: boolean, enableForeignLanguage?: boolean, enableDisabilityCompetency?: boolean, lessonType?: LessonType, standardStructure?: StandardStructure },
     referenceText?: string,
     textbookText?: string,
     teachingMethodsPrompt?: string,
@@ -429,16 +429,19 @@ ${noiDungChiTiet ? `\n📝 NỘI DUNG CHI TIẾT ĐƯỢC CUNG CẤP:\n${noiDung
         lessonHeader = `Viết giáo án ${subjectLabel} chi tiết cho Tiết ${lesson.tiet}: ${lesson.noi_dung}.`;
       }
 
-      // Chọn cấu trúc chuẩn theo loại giáo án
+      // Chọn cấu trúc chuẩn theo loại giáo án và cấu trúc 5512 (Cấu trúc 1 hoặc Cấu trúc 2)
       const currentLessonType = schoolInfo.lessonType || 'standard';
-      const typeStructure = getStructurePromptForType(currentLessonType);
-      const typeInstructions = getTypeSpecificInstructions(currentLessonType);
+      const currentStandardStructure = schoolInfo.standardStructure || 'structure1';
+      const typeStructure = getStructurePromptForType(currentLessonType, currentStandardStructure);
+      const typeInstructions = getTypeSpecificInstructions(currentLessonType, currentStandardStructure);
       const analyzedSampleStructure = structure?.trim() || '';
-      // Với KHBD 5512, mẫu người dùng là thẩm quyền về hình thức và số tiểu
-      // hoạt động. Trước đây app luôn đặt cấu trúc rút gọn lên trước mẫu nên AI
-      // thường bỏ Hoạt động 2.1-2.3 và 3.1-3.2.
+      
+      // Với KHBD 5512:
+      // - Nếu có mẫu người dùng tải lên: dùng mẫu người dùng
+      // - Nếu không có: dùng Cấu trúc 1 (LESSON_STRUCTURE_PROMPT) hoặc Cấu trúc 2 (STANDARD_STRUCTURE_2_PROMPT)
+      const defaultStandardPrompt = currentStandardStructure === 'structure2' ? typeStructure : LESSON_STRUCTURE_PROMPT;
       const structureToUse = currentLessonType === 'standard'
-        ? (analyzedSampleStructure || LESSON_STRUCTURE_PROMPT)
+        ? (analyzedSampleStructure || defaultStandardPrompt)
         : (typeStructure || LESSON_STRUCTURE_PROMPT);
       const sampleFormattingGuide = currentLessonType !== 'standard' && analyzedSampleStructure
         ? `\nHƯỚNG DẪN HÌNH THỨC TỪ FILE MẪU (chỉ áp dụng bảng, header, font, cách đánh mục; không được làm mất các phần bắt buộc của loại ${currentLessonType.toUpperCase()}):\n${analyzedSampleStructure}`
@@ -451,6 +454,7 @@ ${noiDungChiTiet ? `\n📝 NỘI DUNG CHI TIẾT ĐƯỢC CUNG CẤP:\n${noiDung
         subjectName: subjectLabel,
         durationPeriods: thoiLuong,
         lessonType: currentLessonType,
+        standardStructure: currentStandardStructure,
         hasTextbook: Boolean(relevantTextbook),
       };
       const qualityRequirements = buildLessonQualityRequirements(qualityOptions);

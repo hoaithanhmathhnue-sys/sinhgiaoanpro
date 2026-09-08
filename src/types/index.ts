@@ -8,6 +8,8 @@ export interface LessonInfo {
   ghi_chu?: string;
 }
 
+export type StandardStructure = 'structure1' | 'structure2';
+
 export interface AppConfig {
   apiKey: string;
   geminiApiKey: string;
@@ -15,6 +17,7 @@ export interface AppConfig {
   provider: AiProvider;
   model: string;
   lessonType: 'standard' | 'ncbh' | 'stem';
+  standardStructure?: StandardStructure;
   schoolLevel: string;
   classLevel: string;
   subjectName: string;

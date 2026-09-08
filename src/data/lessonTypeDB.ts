@@ -3,6 +3,8 @@
  * 3 loại: KHBD 5512 (standard), NCBH (nghiên cứu bài học), STEM
  */
 
+import { StandardStructure } from '../types';
+
 export type LessonType = 'standard' | 'ncbh' | 'stem';
 
 export interface LessonTypeInfo {
@@ -38,6 +40,34 @@ export const LESSON_TYPES: LessonTypeInfo[] = [
     desc: 'Tích hợp Khoa học - Công nghệ - Kỹ thuật - Toán',
     icon: '⚙️',
     color: 'amber',
+  },
+];
+
+export interface Standard5512StructureOption {
+  id: StandardStructure;
+  name: string;
+  shortName: string;
+  desc: string;
+  badge: string;
+  sampleFileName: string;
+}
+
+export const STANDARD_5512_STRUCTURES: Standard5512StructureOption[] = [
+  {
+    id: 'structure1',
+    name: 'Cấu trúc 1 (4 mục: Mục tiêu - Nội dung - Sản phẩm - Tổ chức thực hiện)',
+    shortName: 'Cấu trúc 1',
+    desc: 'Theo file MẪU GIÁO ÁN.docx — tách riêng 4 mục: a) Mục tiêu, b) Nội dung, c) Sản phẩm, d) Tổ chức thực hiện 4 bước.',
+    badge: 'Mẫu 1 (Truyền thống)',
+    sampleFileName: 'MẪU GIÁO ÁN.docx',
+  },
+  {
+    id: 'structure2',
+    name: 'Cấu trúc 2 (2 mục: Mục tiêu - Tổ chức thực hiện có sản phẩm)',
+    shortName: 'Cấu trúc 2',
+    desc: 'Theo file MẪU KHBD CẤU TRÚC 2.docx — chỉ gồm 2 mục: a) Mục tiêu, b) Tổ chức thực hiện (nhiệm vụ & sản phẩm lồng ghép ở Bước 1 & Bước 2).',
+    badge: 'Mẫu 2 (Gọn / Lồng ghép)',
+    sampleFileName: 'MẪU KHBD CẤU TRÚC 2.docx',
   },
 ];
 
@@ -209,24 +239,102 @@ HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
 `;
 
 /**
- * Lấy prompt cấu trúc phù hợp theo loại giáo án
+ * Cấu trúc 2 cho KHBD 5512 — dựa trên file MẪU KHBD CẤU TRÚC 2.docx
+ * (Chỉ gồm a) Mục tiêu và b) Tổ chức thực hiện; nhiệm vụ và sản phẩm tích hợp ở Bước 1 & Bước 2)
  */
-export function getStructurePromptForType(type: LessonType): string {
+export const STANDARD_STRUCTURE_2_PROMPT = `
+HEADER: Bảng 2 cột gồm Trường / Tổ / Họ và tên giáo viên / Ngày soạn / Ngày bắt đầu dạy / Thứ tự tiết
+TIÊU ĐỀ: "TÊN BÀI DẠY: [Tên bài]"; Chương; Bài; Môn học/Hoạt động giáo dục; Lớp; Thời gian thực hiện: ([số] tiết)
+
+I. MỤC TIÊU
+   1. Kiến thức, kĩ năng (3-5 yêu cầu cụ thể, có thể quan sát/đánh giá)
+   2. Năng lực
+      - Năng lực chung (3 mục: tự chủ/tự học, giao tiếp/hợp tác, giải quyết vấn đề)
+      - Năng lực riêng/đặc thù môn học (3-4 biểu hiện gắn trực tiếp với bài)
+      - Năng lực số (chỉ chọn nội dung phù hợp và khả thi)
+   3. Phẩm chất (2-4 biểu hiện gắn với nhiệm vụ học tập)
+
+II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
+   1. Giáo viên chuẩn bị: (ghi rõ phiếu học tập, thiết bị, phần mềm, học liệu thực sự dùng)
+   2. Học sinh chuẩn bị: (ghi rõ SGK, vở ghi, đồ dùng học tập)
+
+III. TIẾN TRÌNH DẠY HỌC
+⚠️ ĐẶC ĐIỂM CỐT LÕI CỦA CẤU TRÚC 2 (THEO MẪU KHBD CẤU TRÚC 2):
+- Ở MỖI HOẠT ĐỘNG, CHỈ CÓ 2 MỤC CHÍNH: a) Mục tiêu và b) Tổ chức thực hiện.
+- TUYỆT ĐỐI KHÔNG TÁCH RIÊNG mục "b) Nội dung" và "c) Sản phẩm".
+- Nhiệm vụ học tập ghi rõ ở Bước 1 (Chuyển giao nhiệm vụ).
+- Học sinh thực hiện nhiệm vụ và SẢN PHẨM/ĐÁP ÁN/LỜI GIẢI CHI TIẾT được trình bày đầy đủ ngay trong Bước 2 (Thực hiện nhiệm vụ).
+
+   1. HOẠT ĐỘNG 1: KHỞI ĐỘNG (MỞ ĐẦU)
+      a) Mục tiêu: nêu rõ mục tiêu của hoạt động
+      b) Tổ chức thực hiện:
+         - Bước 1: Chuyển giao nhiệm vụ: giáo viên giao nhiệm vụ gì cho học sinh (câu hỏi, tình huống mở đầu, hình ảnh hoặc trò chơi khởi động cụ thể)
+         - Bước 2: Thực hiện nhiệm vụ: học sinh thực hiện các nhiệm vụ gì, sản phẩm là gì (ghi rõ câu trả lời, sản phẩm học tập dự kiến của học sinh)
+         - Bước 3: Báo cáo, thảo luận: học sinh hoạt động và báo cáo, thảo luận quá trình làm việc (cách thức chia sẻ, nhận xét câu trả lời)
+         - Bước 4: Kết luận, nhận định: giáo viên kết luận lại và nhận định toàn bộ các hoạt động, dẫn dắt vào bài mới
+
+   2. HOẠT ĐỘNG 2: HÌNH THÀNH KIẾN THỨC MỚI
+      Hoạt động 2.1: [Tên đơn vị kiến thức thứ nhất]
+         a) Mục tiêu: mục tiêu cần đạt của đơn vị kiến thức này
+         b) Tổ chức thực hiện:
+            - Bước 1: Chuyển giao nhiệm vụ: giáo viên giao nhiệm vụ gì cho học sinh (phiếu học tập, đọc SGK, quan sát, thảo luận câu hỏi cụ thể)
+            - Bước 2: Thực hiện nhiệm vụ: học sinh thực hiện các nhiệm vụ gì, sản phẩm là gì (học sinh làm việc cá nhân/nhóm; ghi ĐẦY ĐỦ câu trả lời, kết quả giải, nội dung kiến thức cốt lõi/sản phẩm dự kiến)
+            - Bước 3: Báo cáo, thảo luận: học sinh hoạt động và báo cáo, thảo luận quá trình làm việc (trình bày, nhận xét, bổ sung)
+            - Bước 4: Kết luận, nhận định: giáo viên kết luận lại và nhận định toàn bộ các hoạt động, chuẩn hóa kiến thức
+      Hoạt động 2.2: [Tên đơn vị kiến thức thứ hai]
+         a) Mục tiêu: mục tiêu cần đạt của đơn vị kiến thức này
+         b) Tổ chức thực hiện:
+            - Bước 1: Chuyển giao nhiệm vụ: ...
+            - Bước 2: Thực hiện nhiệm vụ: (nêu rõ nhiệm vụ và sản phẩm/đáp án cụ thể)
+            - Bước 3: Báo cáo, thảo luận: ...
+            - Bước 4: Kết luận, nhận định: ...
+      Hoạt động 2.3: [Tên đơn vị kiến thức thứ ba - nếu có]
+         a) Mục tiêu: ...
+         b) Tổ chức thực hiện: (đầy đủ 4 bước: Bước 1, Bước 2 kèm sản phẩm, Bước 3, Bước 4)
+
+   3. HOẠT ĐỘNG 3: LUYỆN TẬP
+      Hoạt động 3.1: [Bài tập cơ bản/thông hiểu]
+         a) Mục tiêu: củng cố kiến thức vừa học
+         b) Tổ chức thực hiện:
+            - Bước 1: Chuyển giao nhiệm vụ: GV giao bài tập, câu hỏi luyện tập cụ thể có đề bài rõ ràng
+            - Bước 2: Thực hiện nhiệm vụ: học sinh làm bài cá nhân/nhóm, sản phẩm là lời giải và đáp án chi tiết
+            - Bước 3: Báo cáo, thảo luận: học sinh báo cáo kết quả, nhận xét chéo
+            - Bước 4: Kết luận, nhận định: GV nhận xét, chữa lỗi sai, chốt phương pháp giải
+      Hoạt động 3.2: [Bài tập vận dụng/phân hóa]
+         a) Mục tiêu: ...
+         b) Tổ chức thực hiện: (đầy đủ 4 bước: Bước 1, Bước 2 kèm lời giải chi tiết, Bước 3, Bước 4)
+
+   4. HOẠT ĐỘNG 4: VẬN DỤNG
+      a) Mục tiêu: vận dụng kiến thức giải quyết vấn đề thực tiễn
+      b) Tổ chức thực hiện:
+         - Bước 1: Chuyển giao nhiệm vụ: GV nêu tình huống thực tế, nhiệm vụ dự án hoặc câu hỏi liên hệ thực tế
+         - Bước 2: Thực hiện nhiệm vụ: học sinh suy nghĩ, giải quyết; sản phẩm là bài thu hoạch, giải pháp, câu trả lời cụ thể
+         - Bước 3: Báo cáo, thảo luận: phương thức báo cáo (trực tiếp hoặc nộp bài)
+         - Bước 4: Kết luận, nhận định: GV nhận xét, đánh giá, động viên
+
+HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
+`;
+
+/**
+ * Lấy prompt cấu trúc phù hợp theo loại giáo án và cấu trúc 5512
+ */
+export function getStructurePromptForType(type: LessonType, standardStructure: StandardStructure = 'structure1'): string {
   switch (type) {
     case 'ncbh':
       return NCBH_STRUCTURE_PROMPT;
     case 'stem':
       return STEM_STRUCTURE_PROMPT;
     case 'standard':
+      return standardStructure === 'structure2' ? STANDARD_STRUCTURE_2_PROMPT : '';
     default:
-      return ''; // Sẽ dùng LESSON_STRUCTURE_PROMPT mặc định từ constants.ts
+      return '';
   }
 }
 
 /**
- * Lấy hướng dẫn bổ sung theo loại giáo án
+ * Lấy hướng dẫn bổ sung theo loại giáo án và cấu trúc 5512
  */
-export function getTypeSpecificInstructions(type: LessonType): string {
+export function getTypeSpecificInstructions(type: LessonType, standardStructure: StandardStructure = 'structure1'): string {
   switch (type) {
     case 'ncbh':
       return `
@@ -265,6 +373,28 @@ Giáo án này PHẢI có ĐẦY ĐỦ các phần:
 - Thời lượng thường 2-3 tiết
 `;
     case 'standard':
+      if (standardStructure === 'structure2') {
+        return `
+⚠️ CẤU TRÚC ÁP DỤNG: CẤU TRÚC 2 (THEO FILE MẪU KHBD CẤU TRÚC 2)
+Quy cách bắt buộc cho mỗi hoạt động (Khởi động, Hình thành kiến thức, Luyện tập, Vận dụng):
+1. CHỈ CÓ 2 MỤC LỚN:
+   a) Mục tiêu: ...
+   b) Tổ chức thực hiện:
+      - Bước 1: Chuyển giao nhiệm vụ: giáo viên giao nhiệm vụ cụ thể cho học sinh
+      - Bước 2: Thực hiện nhiệm vụ: học sinh thực hiện nhiệm vụ gì, sản phẩm là gì (ghi ĐẦY ĐỦ câu trả lời, sản phẩm học tập dự kiến, lời giải chi tiết của học sinh tại đây)
+      - Bước 3: Báo cáo, thảo luận: học sinh hoạt động và báo cáo, thảo luận quá trình làm việc
+      - Bước 4: Kết luận, nhận định: giáo viên kết luận lại và nhận định toàn bộ các hoạt động, chuẩn hóa kiến thức
+2. TUYỆT ĐỐI KHÔNG tách riêng mục b) Nội dung và c) Sản phẩm. Không dùng tiêu đề "b. Nội dung" hay "c. Sản phẩm". Toàn bộ nội dung học sinh làm và sản phẩm học tập đạt được đều nằm trong Bước 2 của mục "b) Tổ chức thực hiện".
+`;
+      }
+      return `
+⚠️ CẤU TRÚC ÁP DỤNG: CẤU TRÚC 1 (THEO FILE MẪU GIÁO ÁN 5512 TRUYỀN THỐNG)
+Mỗi hoạt động BẮT BUỘC có đủ 4 mục riêng biệt:
+a) Mục tiêu
+b) Nội dung
+c) Sản phẩm
+d) Tổ chức thực hiện (Bước 1: Chuyển giao nhiệm vụ; Bước 2: Thực hiện nhiệm vụ; Bước 3: Báo cáo, thảo luận; Bước 4: Kết luận, nhận định)
+`;
     default:
       return '';
   }
