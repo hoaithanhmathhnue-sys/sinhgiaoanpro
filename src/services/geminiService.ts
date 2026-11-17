@@ -3,7 +3,8 @@ import { LessonInfo, AiProvider, StandardStructure } from "../types";
 import { 
   LESSON_STRUCTURE_PROMPT, 
   GEMINI_FALLBACK_MODELS, 
-  AGENT_PLATFORM_FALLBACK_MODELS 
+  AGENT_PLATFORM_FALLBACK_MODELS,
+  DEFAULT_GEMINI_MODEL,
 } from "../utils/constants";
 import { formatAIContentForPrompt } from "../data/aiCompetencyDB";
 import { LessonType, getStructurePromptForType, getTypeSpecificInstructions } from "../data/lessonTypeDB";
@@ -37,6 +38,7 @@ export type ApiErrorType =
   | 'INVALID_ARGUMENT'
   | 'MODEL_OVERLOADED'
   | 'NOT_FOUND'
+  | 'NETWORK_ERROR'
   | 'UNKNOWN';
 
 const getErrorStatus = (error: any): number | undefined => {
@@ -68,7 +70,7 @@ export const shouldFallbackModel = (
   errorType: ApiErrorType,
   provider: AiProvider = 'gemini'
 ): boolean => {
-  if (errorType === 'MODEL_OVERLOADED' || errorType === 'NOT_FOUND') {
+  if (errorType === 'MODEL_OVERLOADED' || errorType === 'NOT_FOUND' || errorType === 'NETWORK_ERROR') {
     return true;
   }
   // Với Agent Platform API, có thể thử model tương thích tiếp theo khi gặp PERMISSION_DENIED
@@ -95,46 +97,46 @@ export const parseApiError = (error: any): ApiErrorType => {
   }
   const combined = `${message}\n${serialized}`;
   const lower = combined.toLowerCase();
+  // Đọc status HTTP trước; chỉ dò "code": NNN trong JSON lỗi, KHÔNG dò số trần trong toàn văn
+  // (tránh khớp nhầm số bất kỳ như "400 từ", "tiết 503" trong nội dung)
   const status = getErrorStatus(error);
-  const hasStatus = (code: number) => status === code || new RegExp(`\\b${code}\\b`).test(combined);
+  const codeMatch = combined.match(/"code"\s*:\s*(\d{3})/);
+  const httpStatus = status ?? (codeMatch ? Number(codeMatch[1]) : undefined);
+  const hasStatus = (code: number) => httpStatus === code;
 
-  // 401 là lỗi xác thực/key
+  // 1. Key sai/hết hạn — kiểm tra trước 400 vì Google trả key sai dạng 400 + API_KEY_INVALID
   if (
     hasStatus(401) ||
-    message.includes('API_KEY_INVALID') ||
+    combined.includes('API_KEY_INVALID') ||
+    combined.includes('UNAUTHENTICATED') ||
     lower.includes('api key not valid') ||
+    lower.includes('api key expired') ||
     lower.includes('invalid api key')
   ) {
     return 'INVALID_API_KEY';
   }
 
-  // 403: thiếu quyền
-  if (hasStatus(403) || message.includes('PERMISSION_DENIED')) {
-    return 'PERMISSION_DENIED';
-  }
-
-  // 429 không phải lỗi model và không được fallback sang model khác
+  // 2. 429: quota/rate limit — không đổi model, không đánh dấu key sai
   if (
     hasStatus(429) ||
-    message.includes('RESOURCE_EXHAUSTED') ||
+    combined.includes('RESOURCE_EXHAUSTED') ||
     lower.includes('quota') ||
     lower.includes('rate limit')
   ) {
     return 'QUOTA_EXCEEDED';
   }
 
-  if (hasStatus(400) || message.includes('INVALID_ARGUMENT')) {
-    return 'INVALID_ARGUMENT';
+  // 3. 403: thiếu quyền
+  if (hasStatus(403) || combined.includes('PERMISSION_DENIED')) {
+    return 'PERMISSION_DENIED';
   }
 
-  // Lỗi tạm thời 500/503/504 hoặc overloaded
+  // 4. Lỗi tạm thời 500/502/503/504 hoặc quá tải -> chuyển model
   if (
-    hasStatus(500) ||
-    hasStatus(503) ||
-    hasStatus(504) ||
-    message.includes('UNAVAILABLE') ||
-    message.includes('INTERNAL') ||
-    message.includes('DEADLINE_EXCEEDED') ||
+    (httpStatus !== undefined && httpStatus >= 500 && httpStatus < 600) ||
+    combined.includes('UNAVAILABLE') ||
+    combined.includes('DEADLINE_EXCEEDED') ||
+    lower.includes('bad gateway') ||
     lower.includes('high demand') ||
     lower.includes('overloaded') ||
     lower.includes('try again later') ||
@@ -145,13 +147,25 @@ export const parseApiError = (error: any): ApiErrorType => {
     return 'MODEL_OVERLOADED';
   }
 
-  // Not found/deprecated: 404, NOT_FOUND
-  if (
-    hasStatus(404) ||
-    message.includes('NOT_FOUND') ||
-    lower.includes('not found')
-  ) {
+  // 5. Model không còn khả dụng
+  if (hasStatus(404) || combined.includes('NOT_FOUND') || lower.includes('is not found') || lower.includes('not supported for generatecontent')) {
     return 'NOT_FOUND';
+  }
+
+  // 6. Tham số sai
+  if (hasStatus(400) || combined.includes('INVALID_ARGUMENT')) {
+    return 'INVALID_ARGUMENT';
+  }
+
+  // 7. Lỗi mạng tạm thời -> được phép thử model kế tiếp (api.md mục II)
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('fetch failed') ||
+    lower.includes('networkerror') ||
+    lower.includes('econnreset') ||
+    lower.includes('etimedout')
+  ) {
+    return 'NETWORK_ERROR';
   }
 
   return 'UNKNOWN';
@@ -167,7 +181,7 @@ export class GeminiService {
   constructor(
     apiKey: string,
     provider: AiProvider = 'gemini',
-    model: string = 'gemini-3.6-flash',
+    model: string = DEFAULT_GEMINI_MODEL,
     onFallback?: (event: GeminiFallbackEvent) => void
   ) {
     this.apiKey = apiKey;
@@ -256,6 +270,10 @@ export class GeminiService {
       return 'Không model AI nào trong chuỗi dự phòng còn khả dụng. Vui lòng chọn model khác hoặc cập nhật danh sách model.';
     }
 
+    if (errorType === 'NETWORK_ERROR') {
+      return 'Không kết nối được tới máy chủ AI (lỗi mạng). Vui lòng kiểm tra kết nối Internet rồi thử lại.';
+    }
+
     return message || 'Đã có lỗi xảy ra. Vui lòng thử lại.';
   }
 
@@ -293,23 +311,50 @@ export class GeminiService {
   ): Promise<{ text: string; model: string }> {
     return this.callWithFallback(async (model) => {
       const request = buildRequest(model);
-      const response = await this.genAI.models.generateContent({
-        model,
-        contents: request.contents,
-        ...(request.config ? { config: request.config } : {}),
-      });
-
-      return { text: response.text || '', model };
+      try {
+        const response = await this.genAI.models.generateContent({
+          model,
+          contents: request.contents,
+          ...(request.config ? { config: request.config } : {}),
+        });
+        return { text: response.text || '', model };
+      } catch (err) {
+        // Một số model/endpoint chưa hỗ trợ thinkingConfig → 400. Thử lại đúng model đó không kèm thinkingConfig.
+        if (request.config?.thinkingConfig && parseApiError(err) === 'INVALID_ARGUMENT') {
+          const { thinkingConfig: _omit, ...configWithoutThinking } = request.config;
+          const retry = await this.genAI.models.generateContent({
+            model,
+            contents: request.contents,
+            config: configWithoutThinking,
+          });
+          return { text: retry.text || '', model };
+        }
+        throw err;
+      }
     }, preferredModel);
   }
 
-  private getLessonGenerationConfig(modelName: string) {
+  /**
+   * Cấu hình sinh theo api.md mục IV:
+   * - Gemini 3.x qua Gemini API: thinkingLevel (MEDIUM cho bước chính, LOW cho bước phụ); không gửi temperature/topP/topK.
+   * - Agent Platform: không gửi thinkingConfig.
+   * HIGH trước đây làm tăng độ trễ và dễ bị ngắt 503/504 khi sinh giáo án dài.
+   */
+  private buildConfig(
+    modelName: string,
+    base: Record<string, any>,
+    thinkingLevel: ThinkingLevel = ThinkingLevel.MEDIUM
+  ) {
     return {
-      maxOutputTokens: 32768,
-      ...(modelName.startsWith('gemini-3')
-        ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } }
+      ...base,
+      ...(this.provider === 'gemini' && modelName.startsWith('gemini-3')
+        ? { thinkingConfig: { thinkingLevel } }
         : {}),
     };
+  }
+
+  private getLessonGenerationConfig(modelName: string) {
+    return this.buildConfig(modelName, { maxOutputTokens: 32768 }, ThinkingLevel.MEDIUM);
   }
 
   /**
@@ -331,9 +376,9 @@ PHẢI TRÍCH XUẤT ĐẦY ĐỦ:
 CHỈ mô tả cấu trúc và các vị trí cần điền; không đánh giá độ dài, không sao chép nội dung bài học cũ, không đề nghị làm giáo án ngắn. Nếu mẫu sơ lược thì vẫn phải giữ đủ slot nhưng ghi rõ rằng từng slot cần nội dung cụ thể.
 ${sampleText ? `\nNỘI DUNG FILE MẪU:\n${sampleText}` : '\nPhân tích từ ảnh giáo án đính kèm.'}`;
 
-    const response = await this.generateTextWithFallback(() => ({
+    const response = await this.generateTextWithFallback((model) => ({
         contents: [{ parts: this.buildParts(prompt, imageData) }],
-        config: { maxOutputTokens: 8192 },
+        config: this.buildConfig(model, { maxOutputTokens: 8192 }, ThinkingLevel.LOW),
     }));
 
     return response.text;
@@ -359,9 +404,9 @@ ${scheduleText ? `\nNội dung kế hoạch:\n${scheduleText}` : '\nPhân tích 
 
 Chỉ trả về JSON array, không kèm văn bản khác. Không wrap trong markdown code block.`;
 
-    const response = await this.generateTextWithFallback(() => ({
+    const response = await this.generateTextWithFallback((model) => ({
         contents: [{ parts: this.buildParts(prompt, imageData) }],
-        config: { responseMimeType: "application/json" }
+        config: this.buildConfig(model, { responseMimeType: "application/json" }, ThinkingLevel.LOW)
     }));
 
     const resultText = response.text || "[]";
@@ -764,9 +809,9 @@ Trả về JSON đúng format:
 
 Chỉ trả về JSON, không kèm giải thích.`;
 
-    const response = await this.generateTextWithFallback(() => ({
+    const response = await this.generateTextWithFallback((model) => ({
         contents: [{ parts: [{ text: prompt }] }],
-        config: { responseMimeType: "application/json" }
+        config: this.buildConfig(model, { responseMimeType: "application/json" }, ThinkingLevel.LOW)
     }));
 
     const resultText = response.text || "{}";

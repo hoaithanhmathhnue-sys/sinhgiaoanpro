@@ -47,7 +47,7 @@ import { MathMode } from './services/docxGenerator';
 import { saveSession, loadSession, clearSession, saveToHistory, loadHistory, removeFromHistory, clearHistory, formatRelativeTime, getLessonTypeName, HistoryEntry } from './services/sessionService';
 
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep, AiProvider, StandardStructure } from './types';
-import { DEFAULT_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_AGENT_PLATFORM_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT } from './utils/constants';
+import { DEFAULT_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_AGENT_PLATFORM_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT, GEMINI_MODELS, AGENT_PLATFORM_MODELS, MODEL_STORAGE_KEY, LEGACY_MODEL_STORAGE_KEY } from './utils/constants';
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
@@ -57,11 +57,18 @@ import { validateLogin, AccountInfo } from './data/accounts';
 export default function App() {
   // State
   const savedProvider = (localStorage.getItem('google_ai_provider') as AiProvider) || 'gemini';
-  const initialProvider: AiProvider = (savedProvider === 'vertex' as any) ? 'gemini' : savedProvider;
+  // Giá trị cũ ('vertex' hoặc lạ) đưa về Gemini, không tự suy đoán Agent Platform
+  const initialProvider: AiProvider = savedProvider === 'agent-platform' ? 'agent-platform' : 'gemini';
   const geminiKey = localStorage.getItem('gemini_api_key') || '';
   const agentPlatformKey = localStorage.getItem('agent_platform_api_key') || '';
   const initialApiKey = initialProvider === 'agent-platform' ? agentPlatformKey : geminiKey;
-  const initialModel = localStorage.getItem('gemini_model') || (initialProvider === 'agent-platform' ? DEFAULT_AGENT_PLATFORM_MODEL : DEFAULT_GEMINI_MODEL);
+  // Di trú model: bỏ khóa cũ; model đã lưu phải hợp lệ với provider đang chọn
+  localStorage.removeItem(LEGACY_MODEL_STORAGE_KEY);
+  const savedModelId = localStorage.getItem(MODEL_STORAGE_KEY);
+  const providerModels = initialProvider === 'agent-platform' ? AGENT_PLATFORM_MODELS : GEMINI_MODELS;
+  const initialModel = savedModelId && providerModels.some(m => m.id === savedModelId)
+    ? savedModelId
+    : (initialProvider === 'agent-platform' ? DEFAULT_AGENT_PLATFORM_MODEL : DEFAULT_GEMINI_MODEL);
 
   const [config, setConfig] = useState<AppConfig>({
     apiKey: initialApiKey,
@@ -246,7 +253,7 @@ export default function App() {
         localStorage.setItem('gemini_api_key', newConfig.apiKey);
       }
     }
-    if (newConfig.model !== undefined) localStorage.setItem('gemini_model', newConfig.model);
+    if (newConfig.model !== undefined) localStorage.setItem(MODEL_STORAGE_KEY, newConfig.model);
     if (newConfig.schoolLevel !== undefined) localStorage.setItem('school_level', newConfig.schoolLevel);
     if (newConfig.classLevel !== undefined) localStorage.setItem('class_level', newConfig.classLevel);
     if (newConfig.subjectName !== undefined) localStorage.setItem('subject_name', newConfig.subjectName);

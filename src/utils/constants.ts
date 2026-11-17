@@ -10,9 +10,11 @@ export interface ModelOption {
 }
 
 export const GEMINI_MODELS: ModelOption[] = [
-  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', desc: 'Chất lượng cao nhất — mặc định', provider: 'gemini' },
-  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', desc: 'Mạnh, ổn định, dự phòng chất lượng cao', provider: 'gemini' },
-  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', desc: 'Nhanh, tiết kiệm, trích xuất tài liệu tốt', provider: 'gemini' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', desc: 'Mặc định — GA 09/2026, mạnh nhất dòng Flash, chịu tải tốt', provider: 'gemini' },
+  { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', desc: 'Dự phòng chất lượng cao thế hệ liền kề', provider: 'gemini' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', desc: 'Nhanh, tiết kiệm, chịu tải cao', provider: 'gemini' },
+  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', desc: 'Dự phòng thế hệ 3.6', provider: 'gemini' },
+  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', desc: 'Dự phòng ổn định thế hệ 3.5', provider: 'gemini' },
   { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', desc: 'Dự phòng tương thích', provider: 'gemini' },
   { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Dự phòng cuối chuỗi', provider: 'gemini' },
 ];
@@ -25,9 +27,11 @@ export const AGENT_PLATFORM_MODELS: ModelOption[] = [
 ];
 
 export const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.5-flash-lite',
   'gemini-3.6-flash',
   'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
   'gemini-2.5-flash',
 ] as const;
@@ -36,10 +40,12 @@ export const AGENT_PLATFORM_FALLBACK_MODELS = [
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
   'gemini-2.5-pro',
-  'gemini-3.1-pro-preview',
 ] as const;
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+// Đổi khóa khi nâng model mặc định để trình duyệt cũ tự chuyển sang gemini-3.8-flash (api.md mục V)
+export const MODEL_STORAGE_KEY = 'gemini_model_id_v38';
+export const LEGACY_MODEL_STORAGE_KEY = 'gemini_model';
 export const DEFAULT_AGENT_PLATFORM_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_MODEL = DEFAULT_GEMINI_MODEL;
 
