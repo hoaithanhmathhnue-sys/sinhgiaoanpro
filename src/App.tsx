@@ -28,12 +28,16 @@ import {
   ChevronDown,
   ChevronUp,
   Lightbulb,
-  Paperclip
+  Paperclip,
+  LogOut,
+  User
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Toaster, toast } from 'sonner';
 
 import { ApiKeyModal } from './components/ApiKeyModal';
+import { LockScreen } from './components/LockScreen';
+import { giaoAnAuthService, AuthSnapshot } from './services/giaoAnAuthService';
 
 import { FileUploader } from './components/FileUploader';
 import { LessonItem } from './components/LessonItem';
@@ -94,14 +98,19 @@ export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isApiModalOpen, setIsApiModalOpen] = useState(!config.apiKey);
 
-  // Premium login state (NCBH & STEM)
-  const [isPremiumLoggedIn, setIsPremiumLoggedIn] = useState(() => {
-    return sessionStorage.getItem('premium_logged_in') === 'true';
-  });
-  const [premiumUser, setPremiumUser] = useState<AccountInfo | null>(() => {
-    const saved = sessionStorage.getItem('premium_user');
-    return saved ? JSON.parse(saved) : null;
-  });
+  // Auth, License & Single-Session State (Firebase Google/Email + SePay QR + Legacy Accounts)
+  const [authSnap, setAuthSnap] = useState<AuthSnapshot>(() => giaoAnAuthService.getSnapshot());
+  const isPremiumLoggedIn = authSnap.unlocked;
+
+  useEffect(() => {
+    return giaoAnAuthService.subscribe(setAuthSnap);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    void giaoAnAuthService.signOut();
+  }, []);
+
+  const [premiumUser, setPremiumUser] = useState<AccountInfo | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -312,14 +321,12 @@ export default function App() {
     setShowLoginModal(true);
   };
 
-  // Handle premium login
+  // Handle premium login (fallback)
   const handlePremiumLogin = () => {
     const account = validateLogin(loginUsername, loginPassword);
     if (account) {
-      setIsPremiumLoggedIn(true);
+      giaoAnAuthService.loginLegacyAccount(account);
       setPremiumUser(account);
-      sessionStorage.setItem('premium_logged_in', 'true');
-      sessionStorage.setItem('premium_user', JSON.stringify(account));
       setShowLoginModal(false);
       setLoginError('');
       if (pendingLessonType && pendingAction === 'select') {
@@ -815,6 +822,19 @@ export default function App() {
     toast.success('Đã làm mới từ đầu. Phiên trước đã lưu vào lịch sử.');
   };
 
+  if (!authSnap.ready) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-cyan-50 to-emerald-50 flex flex-col items-center justify-center gap-3 text-teal-700">
+        <RefreshCw className="w-8 h-8 animate-spin" />
+        <p className="text-sm font-medium">Đang kiểm tra trạng thái đăng nhập...</p>
+      </div>
+    );
+  }
+
+  if (!authSnap.unlocked) {
+    return <LockScreen auth={authSnap} />;
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-cyan-50 to-emerald-50 dark:from-gray-950 dark:via-gray-900 dark:to-gray-950 text-gray-900 dark:text-gray-100 font-sans selection:bg-teal-100 selection:text-teal-900 transition-colors duration-300">
       <Toaster position="top-center" richColors />
@@ -870,6 +890,23 @@ export default function App() {
             >
               {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
+            <div className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-white/80 dark:bg-gray-800/80 border border-teal-200/70 dark:border-gray-700">
+              <User className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span
+                className="text-xs font-medium text-gray-700 dark:text-gray-200 max-w-[120px] truncate hidden md:inline"
+                title={authSnap.displayLabel}
+              >
+                {authSnap.displayLabel || 'Tài khoản'}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="p-1.5 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                title="Đăng xuất tài khoản"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
