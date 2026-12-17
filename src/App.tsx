@@ -44,14 +44,26 @@ import { LessonItem } from './components/LessonItem';
 import { TeachingMethodSelector } from './components/TeachingMethodSelector';
 import { ManualLessonInput, ManualLessonEntry } from './components/ManualLessonInput';
 
-import { GeminiService } from './services/geminiService';
+import { GeminiService, checkServerProxyAvailable, ServerProxyStatus } from './services/geminiService';
+import { apiKeyManager } from './services/apiKeyManager';
 import { parseFileAdvanced, parseFile } from './services/fileParser';
 import { downloadAllAsZip } from './services/zipService';
 import { MathMode } from './services/docxGenerator';
 import { saveSession, loadSession, clearSession, saveToHistory, loadHistory, removeFromHistory, clearHistory, formatRelativeTime, getLessonTypeName, HistoryEntry } from './services/sessionService';
 
 import { AppConfig, LessonInfo, GeneratedLesson, GenerationStep, AiProvider, StandardStructure } from './types';
-import { DEFAULT_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_AGENT_PLATFORM_MODEL, APP_NAME, LESSON_STRUCTURE_PROMPT, GEMINI_MODELS, AGENT_PLATFORM_MODELS, MODEL_STORAGE_KEY, LEGACY_MODEL_STORAGE_KEY } from './utils/constants';
+import {
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_AGENT_PLATFORM_MODEL,
+  APP_NAME,
+  LESSON_STRUCTURE_PROMPT,
+  GEMINI_MODELS,
+  AGENT_PLATFORM_MODELS,
+  GEMINI_MODEL_STORAGE_KEY,
+  AGENT_PLATFORM_MODEL_STORAGE_KEY,
+  LEGACY_MODEL_STORAGE_KEYS,
+  PROVIDER_STORAGE_KEY,
+} from './utils/constants';
 import { cn } from './lib/utils';
 import { buildTeachingMethodsPrompt, TEACHING_METHODS, TEACHING_TECHNIQUES, getSubjectActivities } from './data/teachingMethodsDB';
 import { buildCompetenciesPrompt } from './data/competenciesDB';
@@ -59,16 +71,25 @@ import { LESSON_TYPES, LessonType, STANDARD_5512_STRUCTURES, STANDARD_STRUCTURE_
 import { validateLogin, AccountInfo } from './data/accounts';
 
 export default function App() {
-  // State
-  const savedProvider = (localStorage.getItem('google_ai_provider') as AiProvider) || 'gemini';
-  // Giá trị cũ ('vertex' hoặc lạ) đưa về Gemini, không tự suy đoán Agent Platform
-  const initialProvider: AiProvider = savedProvider === 'agent-platform' ? 'agent-platform' : 'gemini';
-  const geminiKey = localStorage.getItem('gemini_api_key') || '';
-  const agentPlatformKey = localStorage.getItem('agent_platform_api_key') || '';
+  // Di trú localStorage theo api.md v5.0:
+  // 1. Dọn toàn bộ khóa model cũ (gemini_model_id_v38, GEMINI_MODEL_ID, selected_model, gemini_model)
+  LEGACY_MODEL_STORAGE_KEYS.forEach((legacyKey) => localStorage.removeItem(legacyKey));
+
+  // 2. Chuẩn hóa provider: gặp 'vertex' hoặc giá trị lạ -> tự đổi về 'gemini'
+  const rawSavedProvider = localStorage.getItem(PROVIDER_STORAGE_KEY) || 'gemini';
+  const initialProvider: AiProvider = rawSavedProvider === 'agent-platform' ? 'agent-platform' : 'gemini';
+  if (rawSavedProvider !== initialProvider) {
+    localStorage.setItem(PROVIDER_STORAGE_KEY, initialProvider);
+  }
+
+  const geminiKey = apiKeyManager.getActiveKey('gemini');
+  const agentPlatformKey = apiKeyManager.getActiveKey('agent-platform');
   const initialApiKey = initialProvider === 'agent-platform' ? agentPlatformKey : geminiKey;
-  // Di trú model: bỏ khóa cũ; model đã lưu phải hợp lệ với provider đang chọn
-  localStorage.removeItem(LEGACY_MODEL_STORAGE_KEY);
-  const savedModelId = localStorage.getItem(MODEL_STORAGE_KEY);
+
+  // 3. Đọc model theo khóa mới gemini_model_id_v4 (và khóa riêng cho agent-platform)
+  const activeModelStorageKey =
+    initialProvider === 'agent-platform' ? AGENT_PLATFORM_MODEL_STORAGE_KEY : GEMINI_MODEL_STORAGE_KEY;
+  const savedModelId = localStorage.getItem(activeModelStorageKey);
   const providerModels = initialProvider === 'agent-platform' ? AGENT_PLATFORM_MODELS : GEMINI_MODELS;
   const initialModel = savedModelId && providerModels.some(m => m.id === savedModelId)
     ? savedModelId
@@ -96,7 +117,13 @@ export default function App() {
   });
 
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [isApiModalOpen, setIsApiModalOpen] = useState(!config.apiKey);
+  const [proxyStatus, setProxyStatus] = useState<ServerProxyStatus>({
+    checked: false,
+    available: false,
+    keyCount: 0,
+  });
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [isApiModalOpen, setIsApiModalOpen] = useState(false);
 
   // Auth, License & Single-Session State (Firebase Google/Email + SePay QR + Legacy Accounts)
   const [authSnap, setAuthSnap] = useState<AuthSnapshot>(() => giaoAnAuthService.getSnapshot());
@@ -202,12 +229,28 @@ export default function App() {
     }
   }, [isDarkMode]);
 
-  // Tự động mở modal bắt buộc nhập API key khi chưa có (LỆNH.md mục 2)
+  // Kiểm tra Server Proxy (/api/gemini) lúc khởi động; chỉ ép mở modal nhập key nếu KHÔNG có key client VÀ KHÔNG có server proxy
   useEffect(() => {
-    if (!config.apiKey) {
-      setIsApiModalOpen(true);
-    }
+    let active = true;
+    void checkServerProxyAvailable().then((status) => {
+      if (!active) return;
+      setProxyStatus(status);
+      const hasClientKey = apiKeyManager.hasKeyForProvider(config.provider);
+      const canUseProxy = config.provider === 'gemini' && status.available;
+      if (!hasClientKey && !canUseProxy) {
+        setIsApiModalOpen(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const hasAiAccess = useCallback(() => {
+    if (apiKeyManager.hasKeyForProvider(config.provider)) return true;
+    if (config.provider === 'gemini' && proxyStatus.available) return true;
+    return Boolean(config.apiKey);
+  }, [config.provider, config.apiKey, proxyStatus.available]);
 
   // Khôi phục phiên làm việc khi mở app
   useEffect(() => {
@@ -250,19 +293,16 @@ export default function App() {
     const updated = { ...config, ...newConfig };
     setConfig(updated);
     if (newConfig.provider !== undefined) {
-      localStorage.setItem('google_ai_provider', newConfig.provider);
+      localStorage.setItem(PROVIDER_STORAGE_KEY, newConfig.provider);
       localStorage.setItem('google_ai_provider_selection_source', 'manual');
     }
-    if (newConfig.geminiApiKey !== undefined) localStorage.setItem('gemini_api_key', newConfig.geminiApiKey);
-    if (newConfig.agentPlatformApiKey !== undefined) localStorage.setItem('agent_platform_api_key', newConfig.agentPlatformApiKey);
-    if (newConfig.apiKey !== undefined) {
-      if (updated.provider === 'agent-platform') {
-        localStorage.setItem('agent_platform_api_key', newConfig.apiKey);
-      } else {
-        localStorage.setItem('gemini_api_key', newConfig.apiKey);
-      }
+    if (newConfig.model !== undefined) {
+      const storageKey =
+        updated.provider === 'agent-platform'
+          ? AGENT_PLATFORM_MODEL_STORAGE_KEY
+          : GEMINI_MODEL_STORAGE_KEY;
+      localStorage.setItem(storageKey, newConfig.model);
     }
-    if (newConfig.model !== undefined) localStorage.setItem(MODEL_STORAGE_KEY, newConfig.model);
     if (newConfig.schoolLevel !== undefined) localStorage.setItem('school_level', newConfig.schoolLevel);
     if (newConfig.classLevel !== undefined) localStorage.setItem('class_level', newConfig.classLevel);
     if (newConfig.subjectName !== undefined) localStorage.setItem('subject_name', newConfig.subjectName);
@@ -364,7 +404,7 @@ export default function App() {
   };
 
   const createGeminiService = () => new GeminiService(
-    config.apiKey,
+    apiKeyManager.getActiveKey(config.provider) || config.apiKey,
     config.provider,
     config.model,
     ({ fromModel, toModel, errorType, provider }) => {
@@ -372,17 +412,22 @@ export default function App() {
         ? 'không còn khả dụng'
         : errorType === 'PERMISSION_DENIED'
         ? 'chưa được cấp quyền'
+        : errorType === 'QUOTA_EXCEEDED' || errorType === 'RATE_LIMIT'
+        ? 'tạm hết hạn mức'
         : 'đang quá tải hoặc tạm lỗi';
       const providerName = provider === 'agent-platform' ? 'Agent Platform' : 'Gemini';
-      toast.info(`Model ${fromModel} (${providerName}) ${reason}. App tự động chuyển sang ${toModel}.`, {
-        duration: 6000,
+      toast.info(`Model ${fromModel} (${providerName}) ${reason}. Ứng dụng tự động chuyển sang ${toModel}.`, {
+        duration: 5000,
         id: 'gemini-model-fallback',
       });
+    },
+    (notice) => {
+      setFallbackNotice(notice);
     }
   );
 
   const startGeneration = async () => {
-    if (!config.apiKey) {
+    if (!hasAiAccess()) {
       setIsApiModalOpen(true);
       return;
     }
@@ -501,11 +546,12 @@ export default function App() {
       setSteps(prev => prev.map(s => s.status === 'processing' ? { ...s, status: 'error', error: err.message } : s));
     } finally {
       setIsGenerating(false);
+      setFallbackNotice(null);
     }
   };
 
   const generateSelectedLessons = async () => {
-    if (!config.apiKey) {
+    if (!hasAiAccess()) {
       setIsApiModalOpen(true);
       return;
     }
@@ -611,6 +657,7 @@ export default function App() {
       setSteps(prev => prev.map(s => s.status === 'processing' ? { ...s, status: 'error', error: err.message } : s));
     } finally {
       setIsGenerating(false);
+      setFallbackNotice(null);
     }
   };
 
@@ -635,7 +682,7 @@ export default function App() {
   };
 
   const regenerateLesson = async (index: number) => {
-    if (!config.apiKey) {
+    if (!hasAiAccess()) {
       setIsApiModalOpen(true);
       return;
     }
@@ -692,12 +739,14 @@ export default function App() {
     } catch (err: any) {
       setLessons(prev => prev.map((l, idx) => idx === index ? { ...l, status: 'error' } : l));
       toast.error(`Lỗi khi soạn lại: ${err.message || 'Không xác định'}`);
+    } finally {
+      setFallbackNotice(null);
     }
   };
 
   // Hàm retry từng step riêng lẻ
   const retryStep = async (stepId: string) => {
-    if (!config.apiKey) {
+    if (!hasAiAccess()) {
       setIsApiModalOpen(true);
       return;
     }
@@ -731,6 +780,7 @@ export default function App() {
         toast.error('Lỗi phân tích: ' + (err.message || 'Không xác định'));
       } finally {
         setIsGenerating(false);
+        setFallbackNotice(null);
       }
     } else if (stepId === 'extract-schedule') {
       const validManualEntries = manualEntries.filter(e =>
@@ -782,6 +832,7 @@ export default function App() {
         toast.error('Lỗi trích xuất: ' + (err.message || 'Không xác định'));
       } finally {
         setIsGenerating(false);
+        setFallbackNotice(null);
       }
     }
   };
@@ -857,16 +908,49 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button 
-              onClick={() => setIsApiModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors group"
-              title="Cài đặt API Key & Model"
-            >
-              <Settings className="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-red-500" />
-              <span className="text-xs font-bold text-red-500 hidden sm:inline">
-                Lấy API key để sử dụng app
-              </span>
-            </button>
+            {(() => {
+              const ready = hasAiAccess();
+              const keyStats = apiKeyManager.getStats();
+              const activeModelMeta =
+                (config.provider === 'agent-platform' ? AGENT_PLATFORM_MODELS : GEMINI_MODELS).find(
+                  (m) => m.id === config.model
+                );
+              return (
+                <button
+                  onClick={() => setIsApiModalOpen(true)}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-colors group border',
+                    ready
+                      ? 'bg-teal-50/80 dark:bg-teal-900/20 border-teal-200/70 dark:border-teal-800 hover:bg-teal-100/80 dark:hover:bg-teal-900/40'
+                      : 'border-red-200 dark:border-red-800 bg-red-50/70 dark:bg-red-900/20 hover:bg-red-100/80'
+                  )}
+                  title="Cài đặt API Key & Model"
+                >
+                  <Settings
+                    className={cn(
+                      'w-4 h-4',
+                      ready ? 'text-teal-600 dark:text-teal-400' : 'text-red-500'
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      'text-xs font-bold hidden sm:inline',
+                      ready ? 'text-teal-700 dark:text-teal-300' : 'text-red-600 dark:text-red-400'
+                    )}
+                  >
+                    {ready
+                      ? `${activeModelMeta?.name || config.model} • ${
+                          config.provider === 'agent-platform'
+                            ? 'Agent Platform'
+                            : keyStats.total > 0
+                              ? `${keyStats.total} key`
+                              : 'Proxy máy chủ'
+                        }`
+                      : 'Nhập API key để sử dụng'}
+                  </span>
+                </button>
+              );
+            })()}
             <button 
               onClick={() => setShowHistory(!showHistory)}
               className={cn(
@@ -1487,7 +1571,7 @@ export default function App() {
               {/* Nút Gợi ý AI */}
               <button
                 onClick={async () => {
-                  if (!config.apiKey) { setIsApiModalOpen(true); return; }
+                  if (!hasAiAccess()) { setIsApiModalOpen(true); return; }
                   setIsSuggesting(true);
                   try {
                     const gemini = createGeminiService();
@@ -1523,6 +1607,7 @@ export default function App() {
                     toast.error('Lỗi khi gợi ý: ' + (err.message || 'Không xác định'));
                   } finally {
                     setIsSuggesting(false);
+                    setFallbackNotice(null);
                   }
                 }}
                 disabled={isSuggesting}
@@ -1697,6 +1782,13 @@ export default function App() {
                   </div>
                 ))}
               </div>
+
+              {fallbackNotice && (
+                <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-600 shrink-0" />
+                  <span className="font-medium">{fallbackNotice}</span>
+                </div>
+              )}
 
               <div className="flex gap-3 mt-4">
                 <button 
@@ -1995,7 +2087,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <ApiKeyModal 
+      <ApiKeyModal
         isOpen={isApiModalOpen}
         onClose={() => setIsApiModalOpen(false)}
         onSave={(payload) => saveConfig({
@@ -2006,11 +2098,10 @@ export default function App() {
           model: payload.model
         })}
         provider={config.provider}
-        geminiApiKey={config.geminiApiKey}
-        agentPlatformApiKey={config.agentPlatformApiKey}
         selectedModel={config.model}
         onModelSelect={(id) => saveConfig({ model: id })}
-        forceOpen={!config.apiKey}
+        proxyStatus={proxyStatus}
+        forceOpen={!hasAiAccess()}
       />
     </div>
   );

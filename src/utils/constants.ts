@@ -1,4 +1,6 @@
-export const APP_NAME = "TRỢ LÝ TẠO GIÁO ÁN";
+import { GOOGLE_AI_API_KEY_PATTERN } from '../services/apiKeyValidation';
+
+export const APP_NAME = 'TRỢ LÝ TẠO GIÁO ÁN';
 
 export type AiProvider = 'gemini' | 'agent-platform';
 
@@ -6,52 +8,144 @@ export interface ModelOption {
   id: string;
   name: string;
   desc: string;
+  badge?: string;
   provider: AiProvider;
 }
 
+/**
+ * Chuỗi model Gemini API miễn phí (Free Tier) chuẩn v5.0 (cập nhật 24/11/2026).
+ * Không chứa model deprecated/auto-route trùng quota (đã xóa 3.7-flash, 3.5-flash, 2.5-flash, 2.5-pro).
+ */
 export const GEMINI_MODELS: ModelOption[] = [
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', desc: 'Mặc định — GA 09/2026, mạnh nhất dòng Flash, chịu tải tốt', provider: 'gemini' },
-  { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', desc: 'Dự phòng chất lượng cao thế hệ liền kề', provider: 'gemini' },
-  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', desc: 'Nhanh, tiết kiệm, chịu tải cao', provider: 'gemini' },
-  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', desc: 'Dự phòng thế hệ 3.6', provider: 'gemini' },
-  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', desc: 'Dự phòng ổn định thế hệ 3.5', provider: 'gemini' },
-  { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', desc: 'Dự phòng tương thích', provider: 'gemini' },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Dự phòng cuối chuỗi', provider: 'gemini' },
+  {
+    id: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
+    desc: 'Mặc định khuyên dùng (GA 11/2026) — Free Tier, giảm >5x ảo giác, bám cấu trúc cực tốt',
+    badge: 'Mặc định • Miễn phí',
+    provider: 'gemini',
+  },
+  {
+    id: 'gemini-3.8-flash',
+    name: 'Gemini 3.8 Flash',
+    desc: 'Dự phòng #2 (GA 09/2026) — Free Tier, rất ổn định cho giáo án dài',
+    badge: 'Miễn phí',
+    provider: 'gemini',
+  },
+  {
+    id: 'gemini-3.5-flash-lite',
+    name: 'Gemini 3.5 Flash-Lite',
+    desc: 'Nhanh nhất, chịu tải cực lớn, quota rộng khi giờ cao điểm — Free Tier',
+    badge: 'Siêu nhanh',
+    provider: 'gemini',
+  },
+  {
+    id: 'gemini-3.6-flash',
+    name: 'Gemini 3.6 Flash',
+    desc: 'Dự phòng cân bằng đa bước, có hạn mức Free Tier riêng biệt',
+    badge: 'Miễn phí',
+    provider: 'gemini',
+  },
+  {
+    id: 'gemini-3.1-flash-lite',
+    name: 'Gemini 3.1 Flash-Lite',
+    desc: 'Dự phòng nhẹ, tách riêng hạn mức — Free Tier',
+    badge: 'Miễn phí',
+    provider: 'gemini',
+  },
+  {
+    id: 'gemini-3-flash-preview',
+    name: 'Gemini 3 Flash (Preview)',
+    desc: 'Dự phòng cuối dòng 3 có hỗ trợ Free Tier',
+    badge: 'Dự phòng cuối',
+    provider: 'gemini',
+  },
 ];
 
+/**
+ * Danh sách model Agent Platform API (Google Cloud Express Mode — chuẩn v5.0).
+ */
 export const AGENT_PLATFORM_MODELS: ModelOption[] = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'Mặc định Agent Platform — nhanh, ổn định', provider: 'agent-platform' },
-  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite', desc: 'Nhanh, chi phí tối ưu', provider: 'agent-platform' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', desc: 'Suy luận mạnh, xử lý tài liệu dài', provider: 'agent-platform' },
-  { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview', desc: 'Thế hệ 3.x trên Agent Platform', provider: 'agent-platform' },
+  {
+    id: 'gemini-3-flash-preview',
+    name: 'Gemini 3 Flash (Preview)',
+    desc: 'Mặc định Agent Platform — tương thích trực tiếp Express Mode',
+    badge: 'Mặc định',
+    provider: 'agent-platform',
+  },
+  {
+    id: 'gemini-2.5-flash',
+    name: 'Gemini 2.5 Flash',
+    desc: 'Nhanh, ổn định trên Agent Platform API',
+    provider: 'agent-platform',
+  },
+  {
+    id: 'gemini-2.5-flash-lite',
+    name: 'Gemini 2.5 Flash-Lite',
+    desc: 'Tốc độ cao, chi phí tối ưu trên Agent Platform API',
+    provider: 'agent-platform',
+  },
+  {
+    id: 'gemini-2.5-pro',
+    name: 'Gemini 2.5 Pro',
+    desc: 'Suy luận mạnh, xử lý tài liệu dài trên Agent Platform API',
+    provider: 'agent-platform',
+  },
+  {
+    id: 'gemini-3.1-pro-preview',
+    name: 'Gemini 3.1 Pro Preview',
+    desc: 'Thế hệ 3 Pro trên Agent Platform API',
+    provider: 'agent-platform',
+  },
 ];
 
-export const GEMINI_FALLBACK_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.7-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-2.5-flash',
-] as const;
-
-export const AGENT_PLATFORM_FALLBACK_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-pro',
-] as const;
-
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
-// Đổi khóa khi nâng model mặc định để trình duyệt cũ tự chuyển sang gemini-3.8-flash (api.md mục V)
-export const MODEL_STORAGE_KEY = 'gemini_model_id_v38';
-export const LEGACY_MODEL_STORAGE_KEY = 'gemini_model';
-export const DEFAULT_AGENT_PLATFORM_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_AGENT_PLATFORM_MODEL = 'gemini-3-flash-preview';
 export const DEFAULT_MODEL = DEFAULT_GEMINI_MODEL;
 
-// Pattern helper supporting both AIzaSy... and AQ... keys
-export const GOOGLE_AI_API_KEY_PATTERN = /^(?:AIzaSy|AQ)\S{8,}$/;
+export const FALLBACK_MODELS: readonly string[] = [
+  'gemini-4-hydrogen',      // New GA (11/2026): mặc định khuyên dùng, Free Tier
+  'gemini-3.8-flash',       // Stable GA (09/2026): dự phòng chất lượng cao, Free Tier
+  'gemini-3.5-flash-lite',  // Stable GA (07/2026): nhanh nhất, chịu tải cao, Free Tier
+  'gemini-3.6-flash',       // Stable GA (07/2026): dự phòng cân bằng, Free Tier
+  'gemini-3.1-flash-lite',  // Stable GA (05/2026): dự phòng nhẹ, Free Tier
+  'gemini-3-flash-preview', // Preview: dự phòng cuối Free Tier
+] as const;
 
+export const GEMINI_FALLBACK_MODELS = FALLBACK_MODELS;
+
+export const AGENT_PLATFORM_FALLBACK_MODELS: readonly string[] = [
+  'gemini-3-flash-preview',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+] as const;
+
+// Khóa lưu trữ chuẩn v5.0 & danh sách khóa cũ cần dọn khi di trú (api.md mục V.1)
+export const GEMINI_MODEL_STORAGE_KEY = 'gemini_model_id_v4';
+export const MODEL_STORAGE_KEY = GEMINI_MODEL_STORAGE_KEY;
+export const AGENT_PLATFORM_MODEL_STORAGE_KEY = 'agent_platform_model_id_v4';
+export const PROVIDER_STORAGE_KEY = 'google_ai_provider';
+
+export const LEGACY_MODEL_STORAGE_KEYS: readonly string[] = [
+  'gemini_model_id_v38',
+  'GEMINI_MODEL_ID',
+  'selected_model',
+  'gemini_model',
+];
+
+/**
+ * Kiểm tra model thuộc dòng Gemini 3 hoặc Gemini 4 (api.md mục IV.1).
+ * TUYỆT ĐỐI KHÔNG gửi temperature, topP, topK, thinkingBudget, cached_content cho dòng này.
+ */
+export const isGemini3Or4 = (model: string): boolean => /^gemini-[34]/.test((model || '').trim());
+
+/**
+ * gemini-3.5-flash-lite và gemini-3.1-flash-lite mặc định minimal — không cần truyền thinkingLevel
+ * để đạt tốc độ cao nhất và tránh lỗi tương thích (api.md mục IV.3).
+ */
+export const supportsExplicitThinkingLevel = (model: string): boolean =>
+  isGemini3Or4(model) && !model.includes('flash-lite');
+
+export { GOOGLE_AI_API_KEY_PATTERN };
 
 export const LESSON_STRUCTURE_PROMPT = `
 HEADER: Bảng 2 cột gồm Trường / Tổ / Họ và tên giáo viên / Ngày soạn / Ngày bắt đầu dạy / Thứ tự tiết

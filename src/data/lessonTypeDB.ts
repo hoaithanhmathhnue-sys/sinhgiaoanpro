@@ -75,13 +75,11 @@ export const STANDARD_5512_STRUCTURES: Standard5512StructureOption[] = [
  * Cấu trúc chuẩn cho NCBH — dựa trên database/2. TEMPLATE JSON
  */
 export const NCBH_STRUCTURE_PROMPT = `
-HEADER: Trường / Tổ bộ môn / GV / Bảng (Ngày soạn | Ngày dạy | Tuần | Lớp)
-TIÊU ĐỀ: "KẾ HOẠCH NGHIÊN CỨU BÀI HỌC" — centered, bold, size 14pt
-Dòng phụ: "[Tên bài học]" — centered, bold
+HEADER: Bảng 2 cột không viền gồm Trường / Tổ bộ môn / Họ và tên giáo viên / Ngày soạn / Ngày dạy / Tuần / Lớp
+TIÊU ĐỀ: "KẾ HOẠCH NGHIÊN CỨU BÀI HỌC" — căn giữa, in đậm, cỡ 14pt
+Dòng phụ: "[Tên bài học]" — căn giữa, in đậm
 
-═══════════════════════════════════════════
-PHẦN 1: BIÊN BẢN HỌP NHÓM CHUYÊN MÔN (Xây dựng bài học)
-═══════════════════════════════════════════
+## PHẦN 1: BIÊN BẢN HỌP NHÓM CHUYÊN MÔN (Xây dựng bài học)
 - Thời gian, địa điểm họp
 - Thành phần tham gia (chủ trì, ghi biên bản, thành viên)
 - Nội dung thảo luận:
@@ -90,47 +88,42 @@ PHẦN 1: BIÊN BẢN HỌP NHÓM CHUYÊN MÔN (Xây dựng bài học)
   + Thống nhất phương pháp, kĩ thuật dạy học
   + Phân công nhiệm vụ
 
-═══════════════════════════════════════════
-PHẦN 2: KẾ HOẠCH BÀI DẠY (Giáo án chi tiết)
-═══════════════════════════════════════════
+## PHẦN 2: KẾ HOẠCH BÀI DẠY (Giáo án chi tiết)
 
-I. MỤC TIÊU
+### I. MỤC TIÊU
    1. Về kiến thức (3-4 gạch đầu dòng)
    2. Năng lực
       - Năng lực chung (tự chủ/tự học, giao tiếp/hợp tác, giải quyết vấn đề)
       - Năng lực đặc thù môn học (3-4 mục)
    3. Phẩm chất (chăm chỉ, trung thực, trách nhiệm)
 
-II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
+### II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
    1. Đối với giáo viên
    2. Đối với học sinh
 
-III. TIẾN TRÌNH DẠY HỌC
+### III. TIẾN TRÌNH DẠY HỌC
    A. HOẠT ĐỘNG KHỞI ĐỘNG (5-10 phút)
-      a. Mục tiêu | b. Nội dung | c. Sản phẩm | d. Tổ chức thực hiện (4 bước)
-      ★ DỰ KIẾN TÌNH HUỐNG HỌC SINH: [Liệt kê 2-3 tình huống có thể xảy ra và cách xử lý]
+      a) Mục tiêu | b) Nội dung | c) Sản phẩm | d) Tổ chức thực hiện (4 bước)
+      Dự kiến tình huống học sinh: [Liệt kê 2-3 tình huống có thể xảy ra và cách xử lý]
    B. HOẠT ĐỘNG HÌNH THÀNH KIẾN THỨC (15-20 phút)
-      a. Mục tiêu | b. Nội dung | c. Sản phẩm | d. Tổ chức thực hiện (4 bước)
-      ★ DỰ KIẾN TÌNH HUỐNG HỌC SINH: [...]
+      a) Mục tiêu | b) Nội dung | c) Sản phẩm | d) Tổ chức thực hiện (4 bước)
+      Dự kiến tình huống học sinh: [...]
    C. HOẠT ĐỘNG LUYỆN TẬP (10-15 phút)
-      a. Mục tiêu | b. Nội dung | c. Sản phẩm | d. Tổ chức thực hiện (4 bước)
+      a) Mục tiêu | b) Nội dung | c) Sản phẩm | d) Tổ chức thực hiện (4 bước)
    D. HOẠT ĐỘNG VẬN DỤNG (5-10 phút)
-      a. Mục tiêu | b. Nội dung | c. Sản phẩm | d. Tổ chức thực hiện (4 bước)
+      a) Mục tiêu | b) Nội dung | c) Sản phẩm | d) Tổ chức thực hiện (4 bước)
 
-HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
+### HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
 
-═══════════════════════════════════════════
-PHẦN 3: PHIẾU QUAN SÁT GIỜ DẠY
-═══════════════════════════════════════════
+## PHẦN 3: PHIẾU QUAN SÁT GIỜ DẠY
 | STT | Hoạt động | Nội dung quan sát | Ghi chép (để trống) |
-| 1   | Khởi động | Mức độ tham gia, hứng thú của HS | |
-| 2   | Hình thành kiến thức | Cách HS tiếp cận kiến thức mới | |
-| 3   | Luyện tập | Khả năng vận dụng, sai lầm thường gặp | |
-| 4   | Vận dụng | Sáng tạo, kết nối thực tiễn | |
+|---|---|---|---|
+| 1 | Khởi động | Mức độ tham gia, hứng thú của HS | |
+| 2 | Hình thành kiến thức | Cách HS tiếp cận kiến thức mới | |
+| 3 | Luyện tập | Khả năng vận dụng, sai lầm thường gặp | |
+| 4 | Vận dụng | Sáng tạo, kết nối thực tiễn | |
 
-═══════════════════════════════════════════
-PHẦN 4: BIÊN BẢN THẢO LUẬN SAU DẠY (Phản tư)
-═══════════════════════════════════════════
+## PHẦN 4: BIÊN BẢN THẢO LUẬN SAU DẠY (Phản tư)
 - Giáo viên dạy tự đánh giá:
   + Điểm mạnh: (để trống, điền sau khi dạy)
   + Hạn chế:
@@ -146,27 +139,25 @@ PHẦN 4: BIÊN BẢN THẢO LUẬN SAU DẠY (Phản tư)
  * Cấu trúc chuẩn cho STEM — dựa trên database/2. TEMPLATE JSON
  */
 export const STEM_STRUCTURE_PROMPT = `
-HEADER: Trường / Tổ bộ môn / GV / Bảng (Ngày soạn | Ngày dạy | Tuần | Lớp)
-TIÊU ĐỀ: "KẾ HOẠCH BÀI DẠY STEM" — centered, bold, size 14pt
-Dòng phụ: "CHỦ ĐỀ: [Tên chủ đề/dự án STEM]" — centered, bold
+HEADER: Bảng 2 cột không viền gồm Trường / Tổ bộ môn / Họ và tên giáo viên / Ngày soạn / Ngày dạy / Tuần / Lớp
+TIÊU ĐỀ: "KẾ HOẠCH BÀI DẠY STEM" — căn giữa, in đậm, cỡ 14pt
+Dòng phụ: "CHỦ ĐỀ: [Tên chủ đề/dự án STEM]" — căn giữa, in đậm
 
-═══════════════════════════════════════════
-PHẦN GIỚI THIỆU DỰ ÁN STEM
-═══════════════════════════════════════════
+## PHẦN GIỚI THIỆU DỰ ÁN STEM
 - Tên dự án:
 - Vấn đề thực tiễn cần giải quyết:
 - Sản phẩm dự kiến:
 - Thời lượng: [số] tiết
 - Kiến thức liên môn:
-  | Lĩnh vực | Kiến thức áp dụng |
-  | Khoa học (Science) | ... |
-  | Công nghệ (Technology) | ... |
-  | Kỹ thuật (Engineering) | ... |
-  | Toán học (Mathematics) | ... |
 
-═══════════════════════════════════════════
-I. MỤC TIÊU
-═══════════════════════════════════════════
+| Lĩnh vực | Kiến thức áp dụng |
+|---|---|
+| Khoa học (Science) | ... |
+| Công nghệ (Technology) | ... |
+| Kỹ thuật (Engineering) | ... |
+| Toán học (Mathematics) | ... |
+
+## I. MỤC TIÊU
    1. Về kiến thức
       - Kiến thức môn chính (3-4 gạch đầu dòng)
       - Kiến thức liên môn (2-3 gạch đầu dòng)
@@ -175,16 +166,13 @@ I. MỤC TIÊU
       - Năng lực STEM: năng lực thiết kế kỹ thuật, tư duy tính toán, nghiên cứu khoa học
    3. Phẩm chất (chăm chỉ, trung thực, trách nhiệm, sáng tạo)
 
-═══════════════════════════════════════════
-II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
-═══════════════════════════════════════════
+## II. THIẾT BỊ DẠY HỌC VÀ HỌC LIỆU
    1. Đối với giáo viên (máy tính, máy chiếu, hình ảnh/video minh họa)
    2. Đối với học sinh (nguyên vật liệu chế tạo, dụng cụ đo, SGK)
 
-═══════════════════════════════════════════
-III. TIÊU CHÍ ĐÁNH GIÁ SẢN PHẨM
-═══════════════════════════════════════════
+## III. TIÊU CHÍ ĐÁNH GIÁ SẢN PHẨM
 | STT | Tiêu chí | Mô tả | Điểm tối đa |
+|---|---|---|---|
 | 1 | Độ chính xác khoa học | Sản phẩm thể hiện đúng nguyên lý/kiến thức | 3 |
 | 2 | Tính thẩm mỹ | Sản phẩm đẹp, hoàn thiện | 2 |
 | 3 | Độ bền/Chất lượng | Sản phẩm chắc chắn, hoạt động được | 2 |
@@ -192,50 +180,46 @@ III. TIÊU CHÍ ĐÁNH GIÁ SẢN PHẨM
 | 5 | Thuyết minh | Giải thích rõ kiến thức áp dụng | 1 |
 | **Tổng** | | | **10** |
 
-═══════════════════════════════════════════
-IV. TIẾN TRÌNH DẠY HỌC
-═══════════════════════════════════════════
+## IV. TIẾN TRÌNH DẠY HỌC
 
-HOẠT ĐỘNG 1: XÁC ĐỊNH VẤN ĐỀ THIẾT KẾ (Tiết 1)
-   a. Mục tiêu: HS xác định vấn đề thực tiễn, tiếp nhận nhiệm vụ STEM
-   b. Nội dung: GV giới thiệu hình ảnh/video thực tế, đặt vấn đề
-   c. Sản phẩm: Bảng phân công nhiệm vụ, kế hoạch thực hiện
-   d. Tổ chức thực hiện:
+### HOẠT ĐỘNG 1: XÁC ĐỊNH VẤN ĐỀ THIẾT KẾ (Tiết 1)
+   a) Mục tiêu: HS xác định vấn đề thực tiễn, tiếp nhận nhiệm vụ STEM
+   b) Nội dung: GV giới thiệu hình ảnh/video thực tế, đặt vấn đề
+   c) Sản phẩm: Bảng phân công nhiệm vụ, kế hoạch thực hiện
+   d) Tổ chức thực hiện:
       - Bước 1: GV giới thiệu vấn đề thực tiễn
       - Bước 2: HS thảo luận nhóm, xác định yêu cầu sản phẩm
       - Bước 3: GV hướng dẫn tiêu chí đánh giá sản phẩm
       - Bước 4: Các nhóm phân công nhiệm vụ, lập kế hoạch
 
-HOẠT ĐỘNG 2: NGHIÊN CỨU KIẾN THỨC NỀN (Tiết 1-2)
-   a. Mục tiêu: HS nắm kiến thức cần thiết để thiết kế sản phẩm
-   b. Nội dung: Nghiên cứu SGK, tài liệu; GV hướng dẫn kiến thức liên môn
-   c. Sản phẩm: Phiếu học tập hoàn chỉnh, bảng tóm tắt kiến thức
-   d. Tổ chức thực hiện (4 bước chi tiết)
+### HOẠT ĐỘNG 2: NGHIÊN CỨU KIẾN THỨC NỀN (Tiết 1-2)
+   a) Mục tiêu: HS nắm kiến thức cần thiết để thiết kế sản phẩm
+   b) Nội dung: Nghiên cứu SGK, tài liệu; GV hướng dẫn kiến thức liên môn
+   c) Sản phẩm: Phiếu học tập hoàn chỉnh, bảng tóm tắt kiến thức
+   d) Tổ chức thực hiện (4 bước chi tiết)
 
-HOẠT ĐỘNG 3: ĐỀ XUẤT VÀ BÁO CÁO PHƯƠNG ÁN THIẾT KẾ (Tiết 2)
-   a. Mục tiêu: HS trình bày bản thiết kế, phản biện
-   b. Nội dung: Các nhóm báo cáo phương án, GV và HS phản biện
-   c. Sản phẩm: Bản thiết kế hoàn chỉnh sau phản biện
-   d. Tổ chức thực hiện (4 bước chi tiết)
+### HOẠT ĐỘNG 3: ĐỀ XUẤT VÀ BÁO CÁO PHƯƠNG ÁN THIẾT KẾ (Tiết 2)
+   a) Mục tiêu: HS trình bày bản thiết kế, phản biện
+   b) Nội dung: Các nhóm báo cáo phương án, GV và HS phản biện
+   c) Sản phẩm: Bản thiết kế hoàn chỉnh sau phản biện
+   d) Tổ chức thực hiện (4 bước chi tiết)
 
-HOẠT ĐỘNG 4: CHẾ TẠO VÀ THỬ NGHIỆM (Về nhà / Tiết 3)
-   a. Mục tiêu: HS chế tạo sản phẩm theo bản thiết kế
-   b. Nội dung: Chế tạo, thử nghiệm, điều chỉnh
-   c. Sản phẩm: Sản phẩm hoàn chỉnh
-   d. Tổ chức thực hiện (4 bước chi tiết)
+### HOẠT ĐỘNG 4: CHẾ TẠO VÀ THỬ NGHIỆM (Về nhà / Tiết 3)
+   a) Mục tiêu: HS chế tạo sản phẩm theo bản thiết kế
+   b) Nội dung: Chế tạo, thử nghiệm, điều chỉnh
+   c) Sản phẩm: Sản phẩm hoàn chỉnh
+   d) Tổ chức thực hiện (4 bước chi tiết)
 
-HOẠT ĐỘNG 5: BÁO CÁO VÀ ĐÁNH GIÁ SẢN PHẨM (Tiết 3)
-   a. Mục tiêu: HS thuyết trình, đánh giá sản phẩm theo tiêu chí
-   b. Nội dung: Trình bày, phản biện, đánh giá
-   c. Sản phẩm: Bài thuyết trình, phiếu đánh giá
-   d. Tổ chức thực hiện (4 bước chi tiết)
+### HOẠT ĐỘNG 5: BÁO CÁO VÀ ĐÁNH GIÁ SẢN PHẨM (Tiết 3)
+   a) Mục tiêu: HS thuyết trình, đánh giá sản phẩm theo tiêu chí
+   b) Nội dung: Trình bày, phản biện, đánh giá
+   c) Sản phẩm: Bài thuyết trình, phiếu đánh giá
+   d) Tổ chức thực hiện (4 bước chi tiết)
 
-═══════════════════════════════════════════
-V. PHIẾU HỌC TẬP
-═══════════════════════════════════════════
+## V. PHIẾU HỌC TẬP
 (Bảng phiếu học tập với câu hỏi/nhiệm vụ cụ thể cho từng nhóm)
 
-HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
+## HƯỚNG DẪN VỀ NHÀ (5-7 gạch đầu dòng)
 `;
 
 /**
